@@ -18,10 +18,11 @@ use App\Enums\TaxRegime;
  * the three-line summary, the rite of LC 214/2025 (arts. 373–377) and the
  * documents to request from the contractor.
  *
- * Order of the rules: no analysis → MEI → Simples Nacional → no calculable
- * scenario (missing data) → proposal after LC 214/2025 → contract ending
- * before 2027 → direction of the tax variation (principal scenario first).
- * The 6x1 part (repactuação) is added whenever the contract has labor.
+ * Order of the rules: no analysis → contract ending before the CBS → MEI →
+ * Simples Nacional → no calculable scenario (missing data) → proposal after
+ * LC 214/2025 → direction of the tax variation (principal scenario first).
+ * The 6x1 part (repactuação) is added whenever the contract has labor; the
+ * dated checklist of next steps closes every recommendation.
  */
 final class RecommendationEngine
 {
@@ -33,13 +34,14 @@ final class RecommendationEngine
     {
         $recommendation = match (true) {
             ! $in->hasAnalysis => $this->withoutAnalysis(),
+            $in->endsOn !== null && $in->endsOn < $this->rules->reformStart => $this->ended($in),
             $in->taxRegime === TaxRegime::Mei => $this->mei($in),
             $in->taxRegime === TaxRegime::SimplesNacional => $this->simples($in),
             $this->main($in) === null => $this->missingData($in),
             default => $this->calculated($in, $this->main($in)),
         };
 
-        return $this->withLabor($in, $this->withPriority($in, $recommendation));
+        return $this->withChecklist($in, $this->withLabor($in, $this->withPriority($in, $recommendation)));
     }
 
     /** The scenario the decision follows: principal when calculable, else the alternative. */
@@ -66,6 +68,31 @@ final class RecommendationEngine
             ],
             rationale: ['O contrato ainda não foi conferido ou analisado; o relatório só sai da última análise.'],
             steps: ['Conferir os campos do contrato e marcá-lo como conferido (a análise roda em seguida).'],
+            documents: [],
+        );
+    }
+
+    private function ended(RecommendationInput $in): Recommendation
+    {
+        $main = $this->main($in);
+        $start = $this->rules->reformStart;
+        $reference = $main === null || $main->taxVariationPercent === null ? '' : sprintf(
+            ' Se for prorrogado, a variação de referência é %s (%d, cenário %s), a aplicar sobre o saldo da prorrogação.',
+            Format::signedPercent((string) $main->taxVariationPercent), $main->year, $main->scenario->sourceLabel(),
+        );
+
+        return new Recommendation(
+            category: ReportCategory::NoEffect,
+            actor: RebalancingActor::Nobody,
+            summary: [
+                'who' => sprintf('Ninguém precisa agir: o contrato termina em %s, antes do início da CBS (%s).', $this->br((string) $in->endsOn), $this->br($start)),
+                'impact' => sprintf('Sem efeito: não há saldo a executar a partir de %s (R$ 0,00).', $this->br($start)).$reference,
+                'deadline' => 'Sem prazo; se o contrato for prorrogado, refazer a análise antes da prorrogação.',
+            ],
+            rationale: [
+                sprintf('Contrato encerrado antes da CBS: a vigência termina em %s, antes de %s, primeira competência com CBS e IBS. Todo o valor é executado no regime atual, e não há o que reequilibrar pelos arts. 374 a 376 da LC 214/2025.', $this->br((string) $in->endsOn), $this->br($start)),
+            ],
+            steps: ['Se houver prorrogação, refazer a análise antes de prorrogar e seguir o rito indicado por ela (a contratada só pode pedir o reequilíbrio antes de eventual prorrogação, art. 376, II).'],
             documents: [],
         );
     }
@@ -153,6 +180,10 @@ final class RecommendationEngine
         $rationale = $this->regimeRationale($in, $main);
         $notes = $this->scenarioNotes($in, $main);
 
+        if ($in->balanceAlert !== null) {
+            $notes[] = $in->balanceAlert;
+        }
+
         if ($in->taxRiskOnContractor) {
             $notes[] = 'O contrato atribui os tributos (ou o risco tributário) à contratada, mas isso não afasta o reequilíbrio da reforma (LC 214/2025, art. 374, § 2º).';
         }
@@ -175,24 +206,6 @@ final class RecommendationEngine
                     'Registrar no processo que o contrato não está sujeito aos arts. 374 a 376 da LC 214/2025 (art. 373, § 1º).',
                     'Avaliar, pela lei de regência (Lei 14.133/2021, art. 134), se a variação de referência justifica revisão.',
                 ],
-                documents: [],
-                notes: $notes,
-            );
-        }
-
-        $start = $this->rules->reformStart;
-
-        if ($in->endsOn !== null && $in->endsOn < $start) {
-            return new Recommendation(
-                category: ReportCategory::NoEffect,
-                actor: RebalancingActor::Nobody,
-                summary: [
-                    'who' => sprintf('Ninguém precisa agir: o contrato termina em %s, antes do início da CBS.', $this->br($in->endsOn)),
-                    'impact' => 'Referência, se for prorrogado: '.$this->impactLine($in, $main, capitalize: false),
-                    'deadline' => 'Sem prazo; se o contrato for prorrogado, refazer a análise antes da prorrogação.',
-                ],
-                rationale: [sprintf('A vigência termina em %s, antes de %s (primeira competência com CBS e IBS).', $this->br($in->endsOn), $this->br($start)), ...$rationale],
-                steps: ['Se houver prorrogação, refazer a análise e seguir o rito indicado por ela (a contratada só pode pedir antes de eventual prorrogação, art. 376, II).'],
                 documents: [],
                 notes: $notes,
             );
@@ -382,7 +395,7 @@ final class RecommendationEngine
 
     private function withLabor(RecommendationInput $in, Recommendation $r): Recommendation
     {
-        if (! $in->hasLabor) {
+        if (! $in->hasLabor || ($in->endsOn !== null && $in->endsOn < $this->rules->reformStart)) {
             return $r;
         }
 
@@ -415,6 +428,69 @@ final class RecommendationEngine
             priorityReason: $r->priorityReason,
             notes: $r->notes,
         );
+    }
+
+    /**
+     * Next steps as a checklist with dates: legal dates (start of the CBS,
+     * end of the term, workweek stages and amendment deadline) or the rule
+     * that sets the date when the law fixes none.
+     */
+    private function withChecklist(RecommendationInput $in, Recommendation $r): Recommendation
+    {
+        $start = $this->rules->reformStart;
+        $eve = Dates::parse($start)?->subDay()->format('Y-m-d') ?? $start;
+        $item = fn (string $action, ?string $due, string $when) => ['action' => $action, 'due' => $due, 'when' => $when];
+        $beforeEnd = $in->endsOn === null ? null : $item('Concluir antes do fim da vigência ou de eventual prorrogação.', $in->endsOn, 'até '.$this->br($in->endsOn));
+        // MEI is not calculated by the effective-burden method: new rates change nothing.
+        $pending = $in->parametersPending && $in->taxRegime !== TaxRegime::Mei
+            ? $item('Refazer a análise quando as alíquotas de referência forem publicadas em definitivo (os parâmetros usados ainda não estão vigentes).', null, 'na publicação')
+            : null;
+
+        $steps = match ($r->category) {
+            ReportCategory::Reduce => [
+                $item('Requisitar à contratada os documentos listados na recomendação.', $eve, 'até '.$this->br($eve)),
+                $item('Instaurar o processo de revisão de ofício (LC 214/2025, art. 375), com este relatório e a memória de cálculo.', $eve, 'até '.$this->br($eve)),
+                $item('Notificar a contratada para se manifestar sobre a redução.', null, 'prazo fixado pelo órgão (a LC 214 não fixa)'),
+                $item('Formalizar a redução por termo aditivo, alterando a remuneração do contrato.', $start, 'efeitos desde '.$this->br($start)),
+                $pending,
+                $beforeEnd,
+            ],
+            ReportCategory::AwaitRequest => [
+                $item('Registrar no processo que o aumento só é concedido mediante pedido da contratada (art. 376).', null, 'ao juntar este relatório'),
+                $item('Receber o pedido instruído com o cálculo do desequilíbrio (art. 376, IV) e conferi-lo com este relatório.', $in->endsOn, $in->endsOn === null ? 'durante a vigência e antes de eventual prorrogação' : 'até '.$this->br($in->endsOn).' e antes de eventual prorrogação'),
+                $item('Avaliar o ajuste provisório, se a contratada demonstrar relevante impacto financeiro (§ 4º).', null, 'durante a análise do pedido'),
+                $item('Decidir o pedido em definitivo (§ 1º).', null, sprintf('até %d dias do protocolo, prorrogáveis uma vez', $this->rules->decisionDays)),
+                $pending,
+            ],
+            ReportCategory::MissingData => [
+                $item('Obter os dados que faltam (documentos listados na recomendação) e corrigir o contrato.', $eve, 'até '.$this->br($eve)),
+                $item('Refazer a análise com os dados completos.', $eve, 'até '.$this->br($eve)),
+            ],
+            default => [
+                $item('Registrar no processo a análise e o motivo de não haver reequilíbrio.', null, 'ao juntar este relatório'),
+                $in->endsOn !== null && $in->endsOn < $start
+                    ? $item('Se o contrato for prorrogado, refazer a análise.', $in->endsOn, 'antes da prorrogação ('.$this->br($in->endsOn).')')
+                    : $pending,
+            ],
+        };
+
+        if ($in->hasLabor && ($in->endsOn === null || $in->endsOn >= $start)) {
+            $labor = [];
+
+            foreach ($in->laborStages as $stage) {
+                if ($in->endsOn === null || $in->endsOn >= $stage['from']) {
+                    $labor[] = $item(sprintf('Jornada de %sh em vigor: receber da contratada a planilha com a nova jornada, mantida a cobertura dos postos.', $stage['hours']), $stage['from'], 'a partir de '.$this->br($stage['from']));
+                }
+            }
+
+            $deadline = $this->rules->laborAmendmentDeadline;
+            $labor[] = $item(sprintf('Formalizar o termo aditivo de repactuação da jornada (Lei 14.133/2021, art. 135; %s).', $this->rules->laborAmendmentSource), $deadline, 'até '.$this->br($deadline));
+            // Chronological: 42h stage, amendment deadline, 40h stage.
+            usort($labor, fn (array $x, array $y) => strcmp((string) $x['due'], (string) $y['due']));
+            $steps = [...$steps, ...$labor];
+        }
+
+        return new Recommendation($r->category, $r->actor, $r->summary, $r->rationale, $r->steps, $r->documents, $r->priority, $r->priorityReason, $r->notes, array_values(array_filter($steps)));
     }
 
     /** @return list<string> */
@@ -459,7 +535,7 @@ final class RecommendationEngine
 
     private function replace(Recommendation $r, string $priority, string $reason): Recommendation
     {
-        return new Recommendation($r->category, $r->actor, $r->summary, $r->rationale, $r->steps, $r->documents, $priority, $reason, $r->notes);
+        return new Recommendation($r->category, $r->actor, $r->summary, $r->rationale, $r->steps, $r->documents, $priority, $reason, $r->notes, $r->nextSteps);
     }
 
     private function signedMoney(string $amount): string

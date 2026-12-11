@@ -259,7 +259,8 @@ describe('dates and labor', function () {
         $r = recommend(['endsOn' => '2026-12-31']);
 
         expect($r->category)->toBe(ReportCategory::NoEffect)
-            ->and($r->summary['who'])->toBe('Ninguém precisa agir: o contrato termina em 31/12/2026, antes do início da CBS.')
+            ->and($r->summary['who'])->toBe('Ninguém precisa agir: o contrato termina em 31/12/2026, antes do início da CBS (01/01/2027).')
+            ->and($r->summary['impact'])->toBe('Sem efeito: não há saldo a executar a partir de 01/01/2027 (R$ 0,00). Se for prorrogado, a variação de referência é −3,5216% (2027, cenário Senado), a aplicar sobre o saldo da prorrogação.')
             ->and($r->steps[0])->toContain('antes de eventual prorrogação, art. 376, II');
     });
 
@@ -275,5 +276,45 @@ describe('dates and labor', function () {
     it('reminds art. 374, § 2º, when the contract puts the taxes on the contractor', function () {
         expect(recommend(['taxRiskOnContractor' => true])->notes)
             ->toContain('O contrato atribui os tributos (ou o risco tributário) à contratada, mas isso não afasta o reequilíbrio da reforma (LC 214/2025, art. 374, § 2º).');
+    });
+});
+
+describe('base and next steps', function () {
+    it('a contract ended before the CBS has no effect even for an MEI or missing data', function () {
+        expect(recommend(['endsOn' => '2026-06-30', 'taxRegime' => TaxRegime::Mei])->category)->toBe(ReportCategory::NoEffect)
+            ->and(recommend(['endsOn' => '2026-06-30', 'principal' => notCalculable(TaxScenario::Primary), 'alternative' => null])->summary['impact'])
+            ->toBe('Sem efeito: não há saldo a executar a partir de 01/01/2027 (R$ 0,00).');
+    });
+
+    it('carries the alert on how the base was estimated', function () {
+        expect(recommend(['balanceAlert' => 'Saldo estimado pelo valor global.'])->notes)->toContain('Saldo estimado pelo valor global.');
+    });
+
+    it('lists the next steps of a reduction with dates', function () {
+        $r = recommend(['endsOn' => '2027-12-31', 'parametersPending' => true]);
+
+        expect($r->nextSteps)->toBe([
+            ['action' => 'Requisitar à contratada os documentos listados na recomendação.', 'due' => '2026-12-31', 'when' => 'até 31/12/2026'],
+            ['action' => 'Instaurar o processo de revisão de ofício (LC 214/2025, art. 375), com este relatório e a memória de cálculo.', 'due' => '2026-12-31', 'when' => 'até 31/12/2026'],
+            ['action' => 'Notificar a contratada para se manifestar sobre a redução.', 'due' => null, 'when' => 'prazo fixado pelo órgão (a LC 214 não fixa)'],
+            ['action' => 'Formalizar a redução por termo aditivo, alterando a remuneração do contrato.', 'due' => '2027-01-01', 'when' => 'efeitos desde 01/01/2027'],
+            ['action' => 'Refazer a análise quando as alíquotas de referência forem publicadas em definitivo (os parâmetros usados ainda não estão vigentes).', 'due' => null, 'when' => 'na publicação'],
+            ['action' => 'Concluir antes do fim da vigência ou de eventual prorrogação.', 'due' => '2027-12-31', 'when' => 'até 31/12/2027'],
+        ]);
+    });
+
+    it('lists the request steps with the 90 days and the labor stages in force', function () {
+        $r = recommend([
+            'principal' => scenarioOutcome(RebalancingDirection::ContractorRequest, '1.7562', '17562.45'),
+            'alternative' => scenarioOutcome(RebalancingDirection::ContractorRequest, '1.6838', '16838.00', TaxScenario::Alternative),
+            'endsOn' => '2027-06-30',
+            'hasLabor' => true,
+            'laborStages' => [['from' => '2026-12-16', 'hours' => '42'], ['from' => '2027-12-16', 'hours' => '40']],
+        ]);
+        $when = array_column($r->nextSteps, 'when');
+
+        expect($when)->toContain('até 30/06/2027 e antes de eventual prorrogação', 'até 90 dias do protocolo, prorrogáveis uma vez', 'a partir de 16/12/2026', 'até 16/10/2027')
+            // the 40h stage starts after the end of the term
+            ->and($when)->not->toContain('a partir de 16/12/2027');
     });
 });

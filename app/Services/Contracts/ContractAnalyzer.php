@@ -2,11 +2,15 @@
 
 namespace App\Services\Contracts;
 
+use App\Domain\Balance\BalanceEstimator;
+use App\Domain\Balance\Data\BalanceEstimate;
+use App\Domain\Balance\Data\BalanceInput;
 use App\Domain\Rebalancing\Data\RebalancingInput;
 use App\Domain\Rebalancing\Exceptions\InvalidSimulationInput;
 use App\Domain\Rebalancing\Exceptions\MissingTaxParameters;
 use App\Domain\Workweek\Data\WorkweekInput;
 use App\Domain\Workweek\Exceptions\InvalidWorkweekInput;
+use App\Enums\BalanceMethod;
 use App\Enums\ContractStatus;
 use App\Enums\TaxScenario;
 use App\Exceptions\BusinessRuleViolation;
@@ -23,6 +27,11 @@ use Illuminate\Support\Str;
  * and year with parameters, combined with the 6x1 simulation when the
  * contract has labor — and stores one Analysis per scenario × year.
  *
+ * The base is the balance executed from the start of the CBS (01/01/2027):
+ * informed, or estimated by BalanceEstimator (monthly value × months, or the
+ * total value pro rata by days). A contract that ends before the CBS keeps the
+ * percentages on the total value as reference only (balance R$ 0,00).
+ *
  * Missing inputs are never filled with assumptions: the row is stored as not
  * calculable (or without the 6x1 part) with the list of what is missing.
  */
@@ -32,7 +41,25 @@ final class ContractAnalyzer
         private readonly ImpactSimulator $simulator,
         private readonly int $firstYear,
         private readonly int $lastYear,
+        private readonly BalanceEstimator $balances,
     ) {}
+
+    /** Balance executed from the start of the CBS (the rebalancing base). */
+    public function balance(Contract $contract): BalanceEstimate
+    {
+        return $this->balances->estimate(self::balanceInput($contract));
+    }
+
+    public static function balanceInput(Contract $contract): BalanceInput
+    {
+        return new BalanceInput(
+            totalValue: (string) ($contract->total_value ?? '0'),
+            monthlyValue: $contract->monthly_value,
+            informedBalance: $contract->balance_value,
+            startsOn: ($contract->starts_on ?? $contract->ends_on)?->toDateString() ?? '2027-01-01',
+            endsOn: $contract->ends_on?->toDateString(),
+        );
+    }
 
     /**
      * @return Collection<int, Analysis>
@@ -46,12 +73,13 @@ final class ContractAnalyzer
         $contract->loadMissing('supplier');
         $runUuid = (string) Str::uuid();
         $analyses = collect();
+        $balance = $this->balance($contract);
 
         foreach (TaxScenario::cases() as $scenario) {
             $years = $this->yearsWithParameters($scenario);
 
             if ($years === []) {
-                $analyses->push($this->store($contract, $runUuid, $user, $scenario, $this->firstYear, [], [
+                $analyses->push($this->store($contract, $runUuid, $user, $scenario, $this->firstYear, $this->baseInputs($contract, $balance), [
                     MissingTaxParameters::for($this->firstYear, $scenario)->getMessage(),
                 ]));
 
@@ -59,16 +87,30 @@ final class ContractAnalyzer
             }
 
             foreach ($years as $year) {
-                $analyses->push($this->analyze($contract, $runUuid, $user, $scenario, $year));
+                $analyses->push($this->analyze($contract, $runUuid, $user, $scenario, $year, $balance));
             }
         }
 
         return $analyses;
     }
 
-    private function analyze(Contract $contract, string $runUuid, ?User $user, TaxScenario $scenario, int $year): Analysis
+    /** @return array<string, mixed> */
+    private function baseInputs(Contract $contract, BalanceEstimate $balance): array
     {
-        $base = $contract->balance_value ?? $contract->total_value;
+        $ended = $balance->method === BalanceMethod::EndedBeforeReform;
+
+        return [
+            // Ended before the CBS: percentages on the total value, as reference only.
+            'base_value' => $ended ? (string) $contract->total_value : $balance->amount,
+            'base_value_source' => $ended ? 'valor global (só referência: contrato encerrado antes da CBS)' : $balance->description,
+            'balance' => $balance->toArray(),
+        ];
+    }
+
+    private function analyze(Contract $contract, string $runUuid, ?User $user, TaxScenario $scenario, int $year, BalanceEstimate $balance): Analysis
+    {
+        $baseInputs = $this->baseInputs($contract, $balance);
+        $base = $baseInputs['base_value'];
         $missing = [];
 
         if ($contract->materials_share === null) {
@@ -82,8 +124,7 @@ final class ContractAnalyzer
         $issRule = $this->simulator->issRuleFor($contract->ibge_city_code);
 
         $inputs = [
-            'base_value' => $base,
-            'base_value_source' => $contract->balance_value !== null ? 'saldo a executar' : 'valor global',
+            ...$baseInputs,
             'tax_regime' => $contract->supplier?->tax_regime?->value,
             'materials_share' => $contract->materials_share,
             'iss_rate' => $contract->iss_rate,

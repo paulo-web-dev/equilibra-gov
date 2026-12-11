@@ -88,6 +88,32 @@ class GenerateReport extends Command
         $this->line('Quem age: '.$report['summary']['who']);
         $this->line('Impacto:  '.$report['summary']['impact']);
         $this->line('Prazo:    '.$report['summary']['deadline']);
+        $this->line(sprintf('Base:     %s — %s', F::money($report['base']['amount']), $report['base']['calculation']));
+
+        if ($report['base']['alert']) {
+            $this->warn('          '.$report['base']['alert']);
+        }
+
+        $this->newLine();
+        $this->line('<options=bold>Recomendação e rito</>: '.$rec['actor_label']);
+        array_map(fn ($r) => $this->line('  · '.$r), [...$rec['rationale'], ...$rec['notes']]);
+
+        if ($rec['priority_reason']) {
+            $this->line('  · '.$rec['priority_reason']);
+        }
+
+        foreach ($rec['steps'] as $i => $step) {
+            $this->line(sprintf('  %d. %s', $i + 1, $step));
+        }
+
+        if ($rec['documents'] !== []) {
+            $this->line('<options=bold>Documentos a pedir</>:');
+            array_map(fn ($d) => $this->line('  - '.$d), $rec['documents']);
+        }
+
+        $this->newLine();
+        $this->line('<options=bold>Próximos passos</>:');
+        array_map(fn ($step) => $this->line(sprintf('  [ ] %s — %s', mb_strtoupper(mb_substr($step['when'], 0, 1)).mb_substr($step['when'], 1), $step['action'])), $rec['next_steps']);
 
         foreach ($report['tax_reform']['years'] as $year) {
             $this->newLine();
@@ -104,25 +130,10 @@ class GenerateReport extends Command
 
         if ($report['workweek'] !== null) {
             foreach ($report['workweek']['stages'] as $stage) {
-                $this->line(sprintf('6x1 — %s, a partir de %s: horas %s, acréscimo %s (%s do preço)', $stage['legal_source'], F::date($stage['from']), F::percent($stage['hours_variation_percent'], 4, true), F::money($stage['cost_increase'], true), F::percent($stage['price_share_increase_percent'], 2, true)));
+                $this->line($stage['applies']
+                    ? sprintf('6x1 — %s, a partir de %s: saldo %s, horas %s, acréscimo %s (%s do preço)', $stage['legal_source'], F::date($stage['from']), F::money($stage['balance']['amount']), F::percent($stage['hours_variation_percent'], 4, true), F::money($stage['cost_increase'], true), F::percent($stage['price_share_increase_percent'], 2, true))
+                    : sprintf('6x1 — %s, a partir de %s: não se aplica (%s)', $stage['legal_source'], F::date($stage['from']), $stage['reason']));
             }
-        }
-
-        $this->newLine();
-        $this->line('<options=bold>Recomendação</>: '.$rec['actor_label']);
-        array_map(fn ($r) => $this->line('  · '.$r), [...$rec['rationale'], ...$rec['notes']]);
-
-        if ($rec['priority_reason']) {
-            $this->line('  · '.$rec['priority_reason']);
-        }
-
-        foreach ($rec['steps'] as $i => $step) {
-            $this->line(sprintf('  %d. %s', $i + 1, $step));
-        }
-
-        if ($rec['documents'] !== []) {
-            $this->line('<options=bold>Documentos a pedir</>:');
-            array_map(fn ($d) => $this->line('  - '.$d), $rec['documents']);
         }
     }
 

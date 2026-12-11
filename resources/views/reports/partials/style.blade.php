@@ -39,4 +39,12 @@
     ul.check li { margin-bottom: 3px; }
     .disclaimer { margin-top: 16px; padding: 7px 9px; border: 0.8px solid #c9d1db; background: #f2f4f7; font-size: 7.6pt; color: #39475a; }
     .header { border-bottom: 1px solid #c9d1db; padding-bottom: 6px; }
+    .page-break { page-break-before: always; }
+    .comparison { margin: 4px 0 8px; padding: 4px 8px; border-left: 3px solid #c9d1db; background: #f7f9fb; }
+    table.checklist td.box-cell { font-size: 11pt; text-align: center; vertical-align: middle; }
+    tr.lacking td { color: #b3261e; }
+    .signature { margin-top: 22px; page-break-inside: avoid; }
+    table.sign { width: 70%; }
+    table.sign th { text-align: left; width: 20%; padding: 12px 6px 2px 0; font-weight: normal; color: #39475a; vertical-align: bottom; }
+    table.sign td { border-bottom: 0.8px solid #39475a; padding: 12px 0 2px; }
 </style>

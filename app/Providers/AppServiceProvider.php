@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use Anthropic\Client as AnthropicClient;
+use App\Domain\Balance\BalanceEstimator;
 use App\Domain\Enrichment\CompanyRegistry;
 use App\Domain\Extraction\ClaudeContractExtractor;
 use App\Domain\Extraction\ClaudeDocumentTriage;
@@ -59,6 +60,11 @@ class AppServiceProvider extends ServiceProvider
             $app->make(ImpactSimulator::class),
             (int) $app['config']['equilibra.analysis.first_year'],
             (int) $app['config']['equilibra.analysis.last_year'],
+            $app->make(BalanceEstimator::class),
+        ));
+
+        $this->app->bind(BalanceEstimator::class, fn ($app) => new BalanceEstimator(
+            (string) $app['config']['equilibra.report.reform_start'],
         ));
 
         $this->app->bind(RecommendationEngine::class, fn ($app) => new RecommendationEngine(
@@ -68,6 +74,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(ContractReportBuilder::class, fn ($app) => new ContractReportBuilder(
             $app->make(RecommendationEngine::class),
             $app->make(WorkweekSimulator::class),
+            $app->make(BalanceEstimator::class),
             WorkweekRules::fromConfig($app['config']['equilibra.workweek']),
             $app['config']['equilibra'],
         ));

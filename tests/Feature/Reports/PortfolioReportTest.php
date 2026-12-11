@@ -25,6 +25,8 @@ function portfolioContract(string $number, ?TaxRegime $regime, array $overrides 
     $contract = Contract::factory()->dedicatedLabor()->for(Supplier::factory()->regime($regime))->create([
         'number' => $number,
         'total_value' => '1000000.00',
+        // Balance from 01/01/2027 (the rebalancing base).
+        'balance_value' => $overrides['total_value'] ?? '1000000.00',
         'starts_on' => '2024-07-01',
         'ends_on' => '2027-06-30',
         'proposal_date' => '2024-06-10',

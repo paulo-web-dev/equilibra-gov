@@ -21,6 +21,7 @@ final readonly class Recommendation
      * @param  list<string>  $steps
      * @param  list<string>  $documents
      * @param  list<string>  $notes
+     * @param  list<array{action: string, due: string|null, when: string}>  $nextSteps  checklist with dates
      */
     public function __construct(
         public ReportCategory $category,
@@ -32,6 +33,7 @@ final readonly class Recommendation
         public ?string $priority = null,
         public ?string $priorityReason = null,
         public array $notes = [],
+        public array $nextSteps = [],
     ) {}
 
     /** @return array<string, mixed> */
@@ -54,6 +56,7 @@ final readonly class Recommendation
             },
             'priority_reason' => $this->priorityReason,
             'notes' => $this->notes,
+            'next_steps' => $this->nextSteps,
         ];
     }
 }

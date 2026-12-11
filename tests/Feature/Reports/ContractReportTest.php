@@ -27,17 +27,20 @@ beforeEach(function () {
     $this->user = actingAsTenantUser(Tenant::factory()->create(['legal_name' => 'Prefeitura Municipal de Teste']));
 });
 
-/** A reviewed contract with its analysis (reference cleaning case unless overridden). */
+/**
+ * A reviewed contract with its analysis (reference cleaning case unless
+ * overridden): 12 months of 2027 at R$ 83.333,33 = R$ 999.999,96 of balance.
+ */
 function analyzedContract(array $overrides = [], ?TaxRegime $regime = TaxRegime::RealProfit): Contract
 {
     $contract = Contract::factory()->dedicatedLabor()->for(Supplier::factory()->regime($regime))->create([
         'number' => '015/2024',
         'object' => 'Serviços contínuos de limpeza e conservação',
-        'total_value' => '1000000.00',
+        'total_value' => '3000000.00',
         'monthly_value' => '83333.33',
-        'signed_on' => '2024-07-01',
-        'starts_on' => '2024-07-01',
-        'ends_on' => '2027-06-30',
+        'signed_on' => '2024-12-20',
+        'starts_on' => '2025-01-01',
+        'ends_on' => '2027-12-31',
         'proposal_date' => '2024-06-10',
         'iss_rate' => '5.0000',
         'materials_share' => '10.0000',
@@ -58,7 +61,7 @@ describe('JSON', function () {
 
         $report = $this->getJson("/api/contracts/{$contract->id}/report")->assertOk()->json('data');
 
-        expect(array_keys($report))->toBe(['meta', 'header', 'summary', 'reviewed_data', 'tax_reform', 'workweek', 'recommendation', 'premises', 'disclaimer'])
+        expect(array_keys($report))->toBe(['meta', 'header', 'summary', 'base', 'reviewed_data', 'tax_reform', 'workweek', 'recommendation', 'premises', 'disclaimer', 'responsible'])
             // (a) header
             ->and($report['header']['public_body']['name'])->toBe('Prefeitura Municipal de Teste')
             ->and($report['header']['contract']['number'])->toBe('015/2024')
@@ -66,9 +69,13 @@ describe('JSON', function () {
             ->and($report['header']['registry']['consulted'])->toBeFalse()
             // (b) summary
             ->and($report['summary']['who'])->toBe('Prefeitura Municipal de Teste deve reduzir o valor de ofício (LC 214/2025, art. 375), assegurada a manifestação da contratada.')
-            ->and($report['summary']['impact'])->toBe('Reforma tributária (2027, cenário Senado): −3,5216% (−R$ 35.216,36) sobre o valor global de R$ 1.000.000,00; cenário TCU: −3,5904% (−R$ 35.903,60). Jornada 6x1 (etapa de 42h): +3,57% do preço no regime atual.')
+            ->and($report['summary']['impact'])->toBe('Reforma tributária (2027, cenário Senado): −3,5216% (−R$ 35.216,36) sobre o saldo estimado a partir de 01/01/2027 de R$ 999.999,96; cenário TCU: −3,5904% (−R$ 35.903,60). Jornada 6x1 (etapa de 42h): +3,57% do preço no regime atual.')
             ->and($report['summary']['deadline'])->toEndWith('Jornada: aditivo de repactuação até 16/10/2027 (EC 141/2026, art. 9º).')
-            // (c) reviewed data: typed by the user
+            // base: balance from 01/01/2027, estimated by the monthly value
+            ->and($report['base'])->toMatchArray(['amount' => '999999.96', 'method' => 'estimado_valor_mensal', 'estimated' => true, 'from' => '2027-01-01', 'calculation' => 'Valor mensal R$ 83.333,33 × 12 meses (01/01/2027 a 31/12/2027) = R$ 999.999,96.', 'alert' => null, 'reference_only' => false])
+            // (c) reviewed data: typed by the user; empty BDI fields left out
+            ->and(collect($report['reviewed_data'])->pluck('field'))->not->toContain('cprb_rate')->not->toContain('bdi_rate')
+            ->and(collect($report['reviewed_data'])->where('missing_for_analysis', true))->toBeEmpty()
             ->and(collect($report['reviewed_data'])->firstWhere('field', 'materials_share'))->toMatchArray(['display' => '10,00%', 'source' => 'usuario', 'source_detail' => 'Cadastro do contrato'])
             ->and(collect($report['reviewed_data'])->firstWhere('field', 'cct_weekly_hours')['display'])->toBe('44h')
             // (d) tax reform side by side
@@ -80,6 +87,9 @@ describe('JSON', function () {
             // (e) 6x1: both stages
             ->and(array_column($report['workweek']['stages'], 'new_weekly_hours'))->toBe(['42.00', '40.00'])
             ->and(array_column($report['workweek']['stages'], 'price_share_increase_percent'))->toBe(['3.5714', '7.5000'])
+            // each stage on the balance from it: 12 months for 42h, 16 days of 12/2027 for 40h
+            ->and(array_column(array_column($report['workweek']['stages'], 'balance'), 'amount'))->toBe(['999999.96', '43010.75'])
+            ->and(array_column($report['workweek']['stages'], 'cost_increase'))->toBe(['35714.28', '3225.81'])
             ->and($report['workweek']['amendment_deadline'])->toBe('2027-10-16')
             // (f) recommendation
             ->and($report['recommendation'])->toMatchArray(['category' => 'reduzir_de_oficio', 'actor' => 'orgao_de_oficio', 'priority' => 'prioritario'])
@@ -87,7 +97,11 @@ describe('JSON', function () {
             ->and($report['premises']['sources'][0])->toStartWith('LC 214/2025, arts. 373 a 377')
             ->and($report['premises']['sources'])->toContain('PIS/Cofins em 2026: cumulativo 0,65% + 3,00% (Lei 9.718/1998); não cumulativo 1,65% + 7,60% (Leis 10.637/2002 e 10.833/2003).')
             // (h) disclaimer
-            ->and($report['disclaimer'])->toContain('Não substitui a análise jurídica');
+            ->and($report['disclaimer'])->toContain('Não substitui a análise jurídica')
+            ->and($report['responsible'])->toBe(['name' => null, 'role' => null, 'date' => null])
+            // dated checklist
+            ->and($report['recommendation']['next_steps'][0])->toBe(['action' => 'Requisitar à contratada os documentos listados na recomendação.', 'due' => '2026-12-31', 'when' => 'até 31/12/2026'])
+            ->and(array_column($report['recommendation']['next_steps'], 'due'))->toContain('2027-01-01', '2026-12-16', '2027-12-16', '2027-10-16', '2027-12-31');
     });
 
     it('uses only the latest run', function () {
@@ -145,7 +159,7 @@ describe('JSON', function () {
         $report = $this->getJson("/api/contracts/{$contract->id}/report")->json('data');
 
         expect($report['recommendation']['priority'])->toBe('baixa')
-            ->and($report['recommendation']['priority_reason'])->toContain('saldo a executar de R$ 300.000,00, abaixo de R$ 500.000,00')
+            ->and($report['recommendation']['priority_reason'])->toContain('saldo a executar a partir de 01/01/2027 de R$ 300.000,00, abaixo de R$ 500.000,00')
             ->and($report['recommendation']['priority_reason'])->toContain('(R$ 10.564,91) é menor que o custo');
     });
 
@@ -188,14 +202,36 @@ describe('PDF', function () {
 
         $html = view('reports.contract', ['report' => $report])->render();
 
+        // Every text present, in this order.
+        $position = 0;
+
         foreach ($texts as $text) {
-            expect($html)->toContain($text);
+            $found = mb_strpos($html, $text, $position);
+            expect($found)->not->toBeFalse("\"{$text}\" ausente ou fora de ordem");
+            $position = $found;
         }
     })->with([
-        'lucro real' => [[], TaxRegime::RealProfit, ['Dados conferidos', 'Reforma tributária (IBS/CBS)', 'Senado — Cenário principal', 'TCU — Cenário alternativo', 'Memória de cálculo — Senado (2027)', 'Fim da escala 6x1', 'Documentos a pedir à contratada', 'Premissas e fontes normativas', 'Não substitui a análise jurídica']],
+        'lucro real' => [[], TaxRegime::RealProfit, [
+            'Contrato 015/2024', 'Base do reequilíbrio', 'Saldo estimado (valor mensal × meses)', 'Quem age:',
+            '1. Recomendação e rito', 'Documentos a pedir à contratada',
+            '2. Próximos passos', '☐', 'Até 31/12/2026',
+            '3. Impacto da reforma tributária (IBS/CBS)', 'Senado (cenário principal)', 'Comparação — TCU:',
+            '4. Fim da escala 6x1', 'Prazo do aditivo:',
+            '5. Dados conferidos',
+            'Anexo A — Memória de cálculo, Senado (2027)', 'Anexo B — Memória de cálculo, TCU (2027)', 'Anexo C — Premissas e fontes normativas',
+            'Não substitui a análise jurídica', 'Responsável pela análise', 'Nome', 'Cargo', 'Data', 'Assinatura',
+        ]],
         'MEI' => [['balance_value' => '39000.00'], TaxRegime::Mei, ['Sem efeito', 'DAS-MEI', 'Impeditivo:', 'Fim da escala 6x1']],
-        'faltam dados' => [['materials_share' => null, 'labor_share' => null], TaxRegime::RealProfit, ['Faltam dados', 'Falta: Percentual dos custos diretos']],
+        'faltam dados' => [['materials_share' => null, 'labor_share' => null], TaxRegime::RealProfit, ['Faltam dados', 'Falta: Percentual dos custos diretos', 'Dados conferidos', 'Falta para a análise']],
     ]);
+
+    it('names the public body once, without a second parenthesis', function () {
+        Tenant::findOrFail($this->user->tenant_id)->update(['legal_name' => 'Câmara Municipal de Teste (demonstração)']);
+        $html = view('reports.contract', ['report' => app(ContractReportBuilder::class)->build(analyzedContract())])->render();
+
+        expect($html)->toContain('Câmara Municipal de Teste (demonstração) · ')
+            ->not->toContain('(demonstração) (');
+    });
 });
 
 describe('drafts from the AI extraction', function () {

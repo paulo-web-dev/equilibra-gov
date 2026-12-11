@@ -242,10 +242,12 @@ describe('reviewed contract and analyses', function () {
             ->and($analyses['principal']['calculable'])->toBeTrue()
             ->and($analyses['principal']['tax_variation_percent'])->toBe('-3.5216')
             ->and($analyses['principal']['variation_percent'])->toBe('-0.0754')
-            ->and($analyses['principal']['variation_amount'])->toBe('-753.56')
+            ->and($analyses['principal']['variation_amount'])->toBe('-376.78')
             ->and($analyses['principal']['direction'])->toBe('reducao_de_oficio')
             ->and($analyses['alternativo']['tax_variation_percent'])->toBe('-3.5904')
-            ->and($analyses['principal']['inputs']['base_value_source'])->toBe('valor global')
+            ->and($analyses['principal']['inputs']['base_value_source'])->toBe('saldo estimado a partir de 01/01/2027')
+            ->and($analyses['principal']['base_value'])->toBe('499999.98')
+            ->and($analyses['principal']['inputs']['balance']['calculation'])->toBe('Valor mensal R$ 83.333,33 × 6 meses (01/01/2027 a 30/06/2027) = R$ 499.999,98.')
             ->and($analyses['principal']['inputs']['iss_includes_ibs_cbs'])->toBeTrue()
             ->and($analyses['principal']['missing'])->toBe([])
             ->and($analyses['principal']['result']['memory'])->toContain('— Mão de obra (EC 141/2026) —');
@@ -278,7 +280,8 @@ describe('reviewed contract and analyses', function () {
         $analysis = collect($this->postJson("/api/contracts/{$this->contractId}/review")->json('data.analyses'))->firstWhere('scenario', 'principal');
 
         expect($analysis['base_value'])->toBe('400000.00')
-            ->and($analysis['inputs']['base_value_source'])->toBe('saldo a executar')
+            ->and($analysis['inputs']['base_value_source'])->toBe('saldo a executar a partir de 01/01/2027')
+            ->and($analysis['inputs']['balance']['method'])->toBe('saldo_informado')
             ->and($analysis['tax_variation_percent'])->toBe('-3.5216');
     });
 

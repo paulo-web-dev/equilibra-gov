@@ -10,6 +10,7 @@ final readonly class RecommendationInput
     /**
      * @param  list<string>  $missingFields  contract fields the analysis lacked (materials_share, iss_rate, tax_regime, …)
      * @param  list<string>  $missingMessages  the analysis' own description of what is missing
+     * @param  list<array{from: string, hours: string}>  $laborStages
      */
     public function __construct(
         public string $publicBodyName,
@@ -18,7 +19,7 @@ final readonly class RecommendationInput
         public ?ScenarioOutcome $principal,
         public ?ScenarioOutcome $alternative,
         public ?string $baseValue = null,
-        /** "saldo a executar" or "valor global". */
+        /** How the base reads in a sentence ("saldo estimado a partir de 01/01/2027"). */
         public string $baseValueSource = 'saldo a executar',
         public ?string $materialsShare = null,
         /** Y-m-d */
@@ -29,5 +30,11 @@ final readonly class RecommendationInput
         public bool $taxRiskOnContractor = false,
         public array $missingFields = [],
         public array $missingMessages = [],
+        /** Alert on how the base was estimated (pro rata by days, no end of the term). */
+        public ?string $balanceAlert = null,
+        /** Some tax parameter used is not in force yet (pending enactment or estimate). */
+        public bool $parametersPending = false,
+        /** Workweek stages in force during the term: list<array{from: string, hours: string}>. */
+        public array $laborStages = [],
     ) {}
 }

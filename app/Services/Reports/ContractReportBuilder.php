@@ -2,6 +2,7 @@
 
 namespace App\Services\Reports;
 
+use App\Domain\Balance\BalanceEstimator;
 use App\Domain\Extraction\Data\FieldDefinition;
 use App\Domain\Extraction\Data\FieldType;
 use App\Domain\Extraction\FieldCatalog;
@@ -13,7 +14,9 @@ use App\Domain\Workweek\Data\WorkweekInput;
 use App\Domain\Workweek\Data\WorkweekRules;
 use App\Domain\Workweek\WorkweekSimulator;
 use App\Enums\AlertLevel;
+use App\Enums\BalanceMethod;
 use App\Enums\ContractCategory;
+use App\Enums\NormativeStatus;
 use App\Enums\TaxRegime;
 use App\Enums\TaxScenario;
 use App\Exceptions\BusinessRuleViolation;
@@ -21,6 +24,7 @@ use App\Models\Analysis;
 use App\Models\Contract;
 use App\Models\ExtractedField;
 use App\Models\Tenant;
+use App\Services\Contracts\ContractAnalyzer;
 use App\Support\Cnpj;
 use App\Support\ReportFormat;
 use Illuminate\Support\Carbon;
@@ -28,9 +32,12 @@ use Illuminate\Support\Collection;
 
 /**
  * Builds the point-by-point report of one contract from its latest analysis
- * run: (a) header, (b) three-line summary, (c) reviewed data with origins,
- * (d) tax reform side by side, (e) 6x1, (f) recommendation, (g) premises and
- * sources, (h) disclaimer. Read-only: never calls external services.
+ * run: header and three-line summary, base (balance from the start of the
+ * CBS), recommendation with the rite and a dated checklist, tax reform
+ * (Senado, with TCU for comparison), 6x1, reviewed data (filled fields and
+ * those the analysis lacks), annexes (calculation memories, premises and
+ * sources), disclaimer and the signature block. Read-only: never calls
+ * external services.
  */
 final class ContractReportBuilder
 {
@@ -40,6 +47,7 @@ final class ContractReportBuilder
     public function __construct(
         private readonly RecommendationEngine $engine,
         private readonly WorkweekSimulator $workweek,
+        private readonly BalanceEstimator $balances,
         private readonly WorkweekRules $workweekRules,
         private readonly array $config,
     ) {}
@@ -67,6 +75,7 @@ final class ContractReportBuilder
         }
 
         $tenant = Tenant::findOrFail($contract->tenant_id);
+        $base = $this->base($contract, $analyses->first());
         $workweek = $this->workweekSection($contract, $analyses->first());
         $recommendation = $this->engine->recommend($this->recommendationInput($contract, $tenant, $analyses, $workweek))->toArray();
 
@@ -81,12 +90,33 @@ final class ContractReportBuilder
             ],
             'header' => $this->header($contract, $tenant),
             'summary' => $recommendation['summary'],
+            'base' => $base,
             'reviewed_data' => $this->reviewedData($contract),
             'tax_reform' => $this->taxReform($analyses),
             'workweek' => $workweek,
             'recommendation' => $recommendation,
             'premises' => $this->premises($analyses, $workweek !== null),
             'disclaimer' => self::DISCLAIMER,
+            // Filled in by hand on the printed report.
+            'responsible' => ['name' => null, 'role' => null, 'date' => null],
+        ];
+    }
+
+    /**
+     * The rebalancing base: balance executed from the start of the CBS, as
+     * stored by the analysis (or estimated now for runs older than the field).
+     *
+     * @return array<string, mixed>
+     */
+    private function base(Contract $contract, Analysis $analysis): array
+    {
+        $balance = $analysis->inputs['balance'] ?? $this->balances->estimate(ContractAnalyzer::balanceInput($contract))->toArray();
+
+        return [
+            ...$balance,
+            'base_value' => $analysis->base_value,
+            'base_value_source' => $analysis->inputs['base_value_source'] ?? $balance['description'],
+            'reference_only' => $balance['method'] === BalanceMethod::EndedBeforeReform->value,
         ];
     }
 
@@ -103,6 +133,7 @@ final class ContractReportBuilder
         $principal = $first(TaxScenario::Primary);
         $any = $principal ?? $analyses->first();
         $workweek ??= $any === null ? null : $this->workweekSection($contract, $any);
+        $balance = $any === null ? null : $this->base($contract, $any);
 
         return new RecommendationInput(
             publicBodyName: $tenant->legal_name,
@@ -119,6 +150,9 @@ final class ContractReportBuilder
             taxRiskOnContractor: (bool) $contract->tax_risk_assigned_to_contractor,
             missingFields: $this->missingFields($contract),
             missingMessages: array_values(array_unique($analyses->flatMap(fn (Analysis $a) => $a->calculable ? [] : $this->missingOf($a))->all())),
+            balanceAlert: $balance['alert'] ?? null,
+            parametersPending: $analyses->contains(fn (Analysis $a) => in_array($a->normative_status, [NormativeStatus::PendingEnactment, NormativeStatus::Estimate], true)),
+            laborStages: array_map(fn (array $s) => ['from' => $s['from'], 'hours' => ReportFormat::hours($s['new_weekly_hours'])], array_values(array_filter($workweek['stages'] ?? [], fn (array $s) => $s['applies']))),
         );
     }
 
@@ -253,18 +287,26 @@ final class ContractReportBuilder
     private function reviewedData(Contract $contract): array
     {
         $fields = $contract->extractedFields->keyBy('field');
+        $required = array_map(fn (string $f) => $f === 'tax_regime' ? 'contractor_tax_regime' : $f, $this->missingFields($contract));
         $rows = [];
 
         foreach (FieldCatalog::all() as $definition) {
             /** @var ExtractedField|null $field */
             $field = $fields->get($definition->key);
             $value = $field !== null ? $field->value : $this->contractValue($contract, $definition->key);
+            $lacking = $value === null && in_array($definition->key, $required, true);
+
+            // Empty fields the analysis does not need (most of the BDI) are left out.
+            if ($value === null && ! $lacking) {
+                continue;
+            }
 
             $rows[] = [
                 'field' => $definition->key,
                 'label' => $definition->label,
                 'value' => $value,
-                'display' => $value === null ? 'Não informado' : $this->display($definition, $value),
+                'display' => $value === null ? 'Falta para a análise' : $this->display($definition, $value),
+                'missing_for_analysis' => $lacking,
                 'source' => $field?->source->value ?? 'usuario',
                 'source_label' => $field?->source->label() ?? 'Usuário',
                 'source_detail' => $field !== null ? $this->sourceDetail($field) : 'Cadastro do contrato',
@@ -392,11 +434,9 @@ final class ContractReportBuilder
             return null;
         }
 
-        $base = (string) ($analysis->base_value ?? $contract->balance_value ?? $contract->total_value);
         $deadline = $this->config['report']['labor_amendment_deadline'];
         $section = [
             'labor_share' => $share,
-            'labor_cost' => bcdiv(bcmul($base, $share, 6), '100', 2),
             'cct_weekly_hours' => $contract->cct_weekly_hours,
             'cct_monthly_divisor' => $contract->cct_monthly_divisor,
             'amendment_deadline' => $deadline,
@@ -420,17 +460,41 @@ final class ContractReportBuilder
         }
 
         foreach ($this->workweekRules->stages as $stage) {
+            $from = $stage->from->format('Y-m-d');
+            // Counted from the stage or from the start of the CBS, whichever is later:
+            // the analysis covers the balance from 01/01/2027 on.
+            $counted = max($from, (string) $this->config['report']['reform_start']);
+            $balance = $this->balances->estimate(ContractAnalyzer::balanceInput($contract), $counted);
+
+            if (bccomp($balance->amount, '0', 2) <= 0) {
+                $section['stages'][] = [
+                    'from' => $from,
+                    'max_weekly_hours' => $stage->maxWeeklyHours,
+                    'legal_source' => $stage->legalSource,
+                    'applies' => false,
+                    'balance' => $balance->toArray(),
+                    'reason' => $balance->calculation,
+                ];
+
+                continue;
+            }
+
+            $laborCost = bcdiv(bcmul($balance->amount, $share, 6), '100', 2);
             $result = $this->workweek->simulate(new WorkweekInput(
-                laborCost: $section['labor_cost'],
+                laborCost: $laborCost,
                 cctWeeklyHours: $contract->cct_weekly_hours,
                 cctMonthlyDivisor: $divisor,
                 referenceDate: $stage->from->format('Y-m-d'),
             ));
 
             $section['stages'][] = [
-                'from' => $stage->from->format('Y-m-d'),
+                'from' => $from,
                 'max_weekly_hours' => $stage->maxWeeklyHours,
                 'legal_source' => $stage->legalSource,
+                'applies' => true,
+                // Balance executed from the stage on (labor cost = balance × labor share).
+                'balance' => $balance->toArray(),
+                'labor_cost' => $laborCost,
                 'new_weekly_hours' => $result->newWeeklyHours,
                 'new_monthly_divisor' => $result->newMonthlyDivisor,
                 'hours_variation_percent' => $result->hoursVariationPercent,

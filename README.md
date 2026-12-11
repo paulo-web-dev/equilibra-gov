@@ -48,7 +48,7 @@ Todas as rotas ficam sob `/api` e respondem JSON. Exceto a emissão de token, ex
 | `POST` | `/contracts/{id}/enrich` | Refaz o enriquecimento do rascunho (Receita via BrasilAPI e IBGE); `?fresh=1` ignora o cache do CNPJ. |
 | `POST` | `/contracts/{id}/review` | Marca o rascunho como conferido e roda a análise (devolve as análises). |
 | `GET/POST` | `/contracts/{id}/analyses` | Última análise (`?all=1`: todas) / roda de novo. |
-| `GET` | `/contracts/{id}/report` | Relatório ponto a ponto da última análise (`?format=json` ou `pdf`): resumo, dados conferidos com a origem, Senado × TCU, 6x1, recomendação com o rito e os documentos, premissas e fontes. |
+| `GET` | `/contracts/{id}/report` | Relatório ponto a ponto da última análise (`?format=json` ou `pdf`): resumo com a base (saldo a partir de 01/01/2027, informado ou estimado), recomendação e rito, próximos passos com datas, impacto (Senado, com o TCU em comparação), 6x1, dados conferidos, anexos (memórias e fontes) e bloco de assinatura. |
 | `GET` | `/reports/portfolio` | Carteira do órgão (`json` ou `pdf`): todos os contratos em "reduzir de ofício", "aguardar pedido", "sem efeito" e "faltam dados", por impacto em R$. |
 
 Formatos: valores monetários como string decimal com ponto (`"1500000.00"`); datas `AAAA-MM-DD`; CNPJ com ou sem máscara (inclusive alfanumérico) na entrada, sempre mascarado na saída. Enums trafegam pelo valor em português (`lucro_presumido`, `servico_dedicacao_exclusiva`) com um campo `*_label` ao lado.

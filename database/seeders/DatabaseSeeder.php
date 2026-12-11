@@ -62,7 +62,8 @@ class DatabaseSeeder extends Seeder
 
     /**
      * Reference case of the cleaning contract (Acórdão 3.290/2026, Tabela B.1:
-     * lucro real, 10% materials, 75% labor, ISS 5%, R$ 1 mi) and the analysis
+     * lucro real, 10% materials, 75% labor, ISS 5%; balance from 01/01/2027 of
+     * 12 × R$ 83.333,33 = R$ 999.999,96, estimated from the monthly value) and the analysis
      * of every demo contract (only the first time: reruns append).
      */
     private function seedReferenceCleaning(): void
@@ -73,11 +74,12 @@ class DatabaseSeeder extends Seeder
             'supplier_id' => $supplier->id,
             'object' => 'Serviços contínuos de limpeza e conservação com dedicação exclusiva de mão de obra',
             'category' => ContractCategory::DedicatedLaborService,
-            'total_value' => '1000000.00',
+            'total_value' => '3000000.00',
             'monthly_value' => '83333.33',
-            'signed_on' => '2024-07-01',
-            'starts_on' => '2024-07-01',
-            'ends_on' => '2027-06-30',
+            'balance_value' => null,
+            'signed_on' => '2024-12-20',
+            'starts_on' => '2025-01-01',
+            'ends_on' => '2027-12-31',
             'proposal_date' => '2024-06-10',
             'city' => 'Exemplo',
             'state' => 'SP',
@@ -106,7 +108,8 @@ class DatabaseSeeder extends Seeder
             'category' => ContractCategory::DedicatedLaborService,
             'total_value' => '108000.00',
             'monthly_value' => '3000.00',
-            'balance_value' => '39000.00',
+            // Balance from 01/01/2027 estimated: 12 × R$ 3.000,00.
+            'balance_value' => null,
             'signed_on' => '2025-01-02',
             'starts_on' => '2025-01-02',
             'ends_on' => '2027-12-31',
