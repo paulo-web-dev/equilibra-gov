@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\ContractCategory;
+use App\Enums\ContractStatus;
+use App\Exceptions\BusinessRuleViolation;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ContractRequest;
 use App\Http\Resources\ContractResource;
@@ -21,6 +23,7 @@ class ContractController extends Controller
         $filters = $request->validate([
             'supplier_id' => ['nullable', 'integer'],
             'category' => ['nullable', Rule::enum(ContractCategory::class)],
+            'status' => ['nullable', Rule::enum(ContractStatus::class)],
             'active_on' => ['nullable', 'date_format:Y-m-d'],
             'search' => ['nullable', 'string', 'max:255'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
@@ -32,6 +35,7 @@ class ContractController extends Controller
             ->with('supplier')
             ->when($filters['supplier_id'] ?? null, fn (Builder $q, $id) => $q->where('supplier_id', $id))
             ->when($filters['category'] ?? null, fn (Builder $q, $category) => $q->where('category', $category))
+            ->when($filters['status'] ?? null, fn (Builder $q, $status) => $q->where('status', $status))
             ->when($filters['active_on'] ?? null, fn (Builder $q, $date) => $q->activeOn($date))
             ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $q) => $q
                 ->whereLike('number', "%{$search}%")
@@ -59,6 +63,10 @@ class ContractController extends Controller
 
     public function update(ContractRequest $request, Contract $contract): ContractResource
     {
+        if ($contract->isDraft()) {
+            throw new BusinessRuleViolation('Contrato em rascunho: confira os campos extraídos em /contracts/{id}/fields e marque como conferido.');
+        }
+
         $contract->update($request->validated());
 
         return ContractResource::make($contract->load('supplier'));
@@ -66,6 +74,10 @@ class ContractController extends Controller
 
     public function destroy(Contract $contract): Response
     {
+        if ($contract->documents()->exists()) {
+            throw new BusinessRuleViolation('O contrato tem documentos enviados e não pode ser excluído.');
+        }
+
         $contract->delete();
 
         return response()->noContent();

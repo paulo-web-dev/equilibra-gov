@@ -35,6 +35,7 @@ Se um cálculo não consegue sustentar a carga efetiva por falta de dado, ele de
 - **API**: Laravel Sanctum (tokens), rotas em `routes/api.php`, respostas via API Resources (`app/Http/Resources`)
 - **Testes**: Pest 3 (`tests/Feature` usa `RefreshDatabase`; `tests/Unit` é puro), incluindo testes de arquitetura (`tests/Unit/ArchTest.php`)
 - **Estilo**: Laravel Pint (`vendor/bin/pint`)
+- **IA**: SDK oficial `anthropic-ai/sdk` (PHP), só dentro de `ClaudeContractExtractor`; fila no driver `database` (`php artisan queue:work`)
 
 ### Ambiente local (Windows desta máquina)
 
@@ -59,7 +60,7 @@ O Composer global (2.2.3) é antigo; prefira um `composer.phar` atual rodando co
 - **CNPJ**: armazenado normalizado (14 caracteres, sem máscara) e validado por `App\Support\Cnpj`, que já aceita o **CNPJ alfanumérico** (IN RFB 2.229/2024).
 - **Testes obrigatórios no motor de cálculo**: nenhuma regra de cálculo entra sem teste cobrindo o caso típico, as bordas de vigência, cada cenário (principal e alternativo) e o arredondamento. Bug de cálculo corrigido = teste de regressão junto.
 - **API**: dinheiro trafega como string decimal (`"1500000.00"`), datas como `Y-m-d`, enums pelo valor em português com `*_label` ao lado. Mensagens de erro e validação em português (`lang/pt_BR`); regra nova de validação usada na API ganha tradução lá. Create (`POST`) exige o payload completo; update (`PATCH`/`PUT`) é parcial, e regras que cruzam campos (vigência, regime × opção IBS/CBS) comparam com o valor gravado.
-- **Fornecedores e contratos**: `suppliers.tax_regime` pode ser nulo (não informado); o motor deve apontar a falta, nunca presumir regime. Contrato só aponta para fornecedor do mesmo tenant (FK composta `(tenant_id, supplier_id)` + validação). Contratos `servico_dedicacao_exclusiva` são os alvos da análise 6x1.
+- **Fornecedores e contratos**: `suppliers.tax_regime` pode ser nulo (não informado); o motor deve apontar a falta, nunca presumir regime. Contrato só aponta para fornecedor do mesmo tenant (FK composta `(tenant_id, supplier_id)` + validação). Contratos `servico_dedicacao_exclusiva` são os alvos da análise 6x1. Contrato tem `status` `rascunho` (vindo da extração, editado só pelos campos extraídos) ou `conferido` (criado pela API ou conferido); só o conferido entra na análise.
 - Todo PR roda `pest` e `pint` limpos.
 
 ## Multi-tenancy (por coluna)
@@ -173,6 +174,20 @@ Compilado (Acórdão 3.290/2026, Tabela B.1; R$ 1.000.000, ISS 5% com IBS/CBS na
 | Limpeza: combinado | −0,08% (−R$ 760) | −0,0754% (−R$ 753,56) | |
 
 Na limpeza, o motor adota a conta do regime novo (o custo extra de mão de obra recebe K, IBS/CBS e ISS, sem crédito). O −R$ 760 do compilado é a conta multiplicativa (1 + tributária) × (1 + jornada) − 1 = −R$ 759,80, uma aproximação que aplica à mão de obra o efeito dos créditos dos materiais; a memória de cálculo mostra esse valor só para comparação.
+
+## Extração por IA (upload → rascunho → conferência → análise)
+
+Fluxo: `POST /api/contract-documents` (PDF, texto ou digitalizado) → job `ExtractContractDocument` na fila (driver `database`) → extrator → contrato em **rascunho** com um `extracted_fields` por campo → o usuário confere/corrige cada campo → `POST /contracts/{id}/review` grava os valores no contrato, marca **conferido** e roda `ContractAnalyzer` (reequilíbrio por cenário e ano com parâmetros + 6x1 se houver mão de obra), salvando em `analyses`.
+
+- **Domínio** (`app/Domain/Extraction`, puro): interface `ContractExtractor`; `FieldCatalog` (25 campos, com instruções em português — é a fonte do prompt, do schema e da conferência); `FieldNormalizer` (notação brasileira → forma canônica: dinheiro `"1500000.00"`, percentual 4 casas, data `Y-m-d`, CNPJ normalizado, booleano `true|false`, enums pelo valor).
+- **`ClaudeContractExtractor`** (SDK oficial `anthropic-ai/sdk`): PDF direto como bloco `document` (base64, sem OCR à parte); saída estruturada por `output_config.format` (JSON schema: lista de itens campo/encontrado/valor/confiança/trecho/página/motivo); instruções do sistema com `cache_control` (prefixo estável: nada de data/hora ou id no prompt); `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`) para recusas dos classificadores. Pensamento adaptativo padrão do modelo; `effort` configurável.
+- **Nunca inventar**: campo não encontrado = `null` com motivo; valor fora do formato do campo = `null` com o texto original em `ai_raw_value`; valor sem trecho literal ou página = confiança rebaixada para `baixa`. O conteúdo do PDF é tratado como dado (proteção contra instruções embutidas). `contractor_tax_regime` nunca é presumido; código IBGE só se escrito no documento.
+- **Tabelas** (todas com `tenant_id`, nomes em inglês pela convenção): `contracts` (ganhou `status` `rascunho|conferido` e os campos da análise; colunas obrigatórias viraram nulas, e o model exige-as só quando conferido), `contract_documents` (arquivo em `tenants/{id}/contract-documents/{uuid}.pdf` no disco privado; `unique(tenant_id, sha256)`; tokens e modelo da extração), `extracted_fields` (valor atual + resposta original da IA: valor, confiança, trecho, página, motivo; quem conferiu e quando), `extracted_field_revisions` (auditoria: quem, valor anterior, valor novo), `analyses` (uma linha por cenário × ano, agrupadas por `run_uuid`; entradas, faltas e o resultado completo com a memória de cálculo).
+- **Regras**: duplicata = mesmo SHA-256 no mesmo tenant (`409` com `existing_document_id`; em outro tenant é aceito, sem revelar nada). Documento enviado a contrato já conferido é guardado, mas não extraído (`nao_aplicavel`). Segundo documento do mesmo rascunho só preenche campos vazios e não conferidos. Rascunho não se altera por `PATCH /contracts/{id}`; campos conferidos ficam travados depois do `review`. Conferir exige todos os campos revisados e número, objeto, categoria, contratada, CNPJ, valor global e início da vigência. Fornecedor: achado pelo CNPJ no tenant ou criado; o regime confirmado é gravado nele.
+- **Análise**: base = saldo a executar, ou valor global. Sem `materials_share` ou `iss_rate`, a linha fica `calculable = false` com o que falta; sem regime, o motor dá o alerta impeditivo. 6x1 só com `labor_share` > 0 e jornada da CCT (sem jornada, a parte tributária roda e a 6x1 é apontada como faltante); divisor ausente = jornada × 5, registrado em `missing`. Custo de mão de obra = base × `labor_share`. Novas rodadas em `POST /contracts/{id}/analyses` (append-only).
+- **Config/.env**: `ANTHROPIC_API_KEY` (ou perfil do `ant auth login`, lido pelo SDK), `EQUILIBRA_EXTRACTION_MODEL` (padrão `claude-sonnet-5-5`), `EQUILIBRA_EXTRACTION_EFFORT`, `EQUILIBRA_EXTRACTION_MAX_TOKENS`; tabela de preços em `config/equilibra.php` (`extraction.pricing`) para o custo estimado gravado por documento.
+- **CLI**: `php artisan equilibra:extrair {arquivo} [--tipo=contrato] [--json]` chama a API de verdade, imprime campo/valor/confiança/página/trecho e o custo; não grava nada.
+- **Testes**: nunca chamam a API. Fluxo com `Tests\Support\FakeContractExtractor` (responde o caso de referência da limpeza); o extrator real é testado com transporte HTTP simulado (Guzzle `MockHandler`), conferindo o corpo enviado. A suíte define `memory_limit = 512M` no `phpunit.xml` (o ArchTest carrega todas as classes e o SDK é grande).
 
 ## Roadmap
 

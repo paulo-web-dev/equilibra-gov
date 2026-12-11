@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Models\ContractDocument;
+use App\Support\ExtractionCost;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * Never exposes the storage path: the file is downloaded through the API.
+ *
+ * @mixin ContractDocument
+ */
+class ContractDocumentResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'contract_id' => $this->contract_id,
+            'type' => $this->type->value,
+            'type_label' => $this->type->label(),
+            'original_name' => $this->original_name,
+            'size' => $this->size,
+            'mime_type' => $this->mime_type,
+            'sha256' => $this->sha256,
+            'extraction' => [
+                'status' => $this->extraction_status->value,
+                'status_label' => $this->extraction_status->label(),
+                'error' => $this->extraction_error,
+                'model' => $this->extraction_model,
+                'extracted_at' => $this->extracted_at?->toIso8601String(),
+                'usage' => $this->input_tokens === null ? null : [
+                    'input_tokens' => $this->input_tokens,
+                    'output_tokens' => $this->output_tokens,
+                    'cache_read_tokens' => $this->cache_read_tokens,
+                    'cache_creation_tokens' => $this->cache_creation_tokens,
+                    'estimated_cost_usd' => $this->estimatedCost(),
+                ],
+            ],
+            'download_url' => route('api.contract-documents.file', $this->id),
+            'created_at' => $this->created_at?->toIso8601String(),
+        ];
+    }
+
+    private function estimatedCost(): string
+    {
+        return ExtractionCost::estimate(
+            (int) $this->input_tokens,
+            (int) $this->output_tokens,
+            (int) $this->cache_read_tokens,
+            (int) $this->cache_creation_tokens,
+        );
+    }
+}

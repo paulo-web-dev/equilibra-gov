@@ -52,4 +52,32 @@ return [
         ],
     ],
 
+    // Extraction of contract data with the Claude API (official SDK). The key comes
+    // from ANTHROPIC_API_KEY; without it the SDK falls back to an `ant auth login` profile.
+    'extraction' => [
+        'api_key' => env('ANTHROPIC_API_KEY'),
+        'model' => env('EQUILIBRA_EXTRACTION_MODEL', 'claude-sonnet-5-5'),
+        'max_tokens' => (int) env('EQUILIBRA_EXTRACTION_MAX_TOKENS', 16000),
+        // low | medium | high | xhigh | max; null = default of the model (high on Sonnet 5.5).
+        'effort' => env('EQUILIBRA_EXTRACTION_EFFORT'),
+        // Server-side fallback ("default") when the model declines for policy reasons.
+        'server_side_fallback' => (bool) env('EQUILIBRA_EXTRACTION_FALLBACK', true),
+        // Request limit is 32 MB; base64 inflates the file by 4/3.
+        'max_upload_kb' => (int) env('EQUILIBRA_UPLOAD_MAX_KB', 20480),
+        'disk' => env('EQUILIBRA_DOCUMENTS_DISK', 'local'),
+        'queue' => env('EQUILIBRA_EXTRACTION_QUEUE', 'default'),
+        // US$ per million tokens, for the cost estimate shown per document (claude-sonnet-5-5).
+        'pricing' => [
+            'input' => '2.00',
+            'output' => '10.00',
+            'cache_read' => '0.10',
+            'cache_write' => '2.50',
+        ],
+    ],
+
+    // Years and scenarios the engine runs when a contract is reviewed (only those with parameters).
+    'analysis' => [
+        'first_year' => 2027,
+        'last_year' => 2033,
+    ],
 ];

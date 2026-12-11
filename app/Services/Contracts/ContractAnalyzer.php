@@ -1,0 +1,219 @@
+<?php
+
+namespace App\Services\Contracts;
+
+use App\Domain\Rebalancing\Data\RebalancingInput;
+use App\Domain\Rebalancing\Exceptions\InvalidSimulationInput;
+use App\Domain\Rebalancing\Exceptions\MissingTaxParameters;
+use App\Domain\Workweek\Data\WorkweekInput;
+use App\Domain\Workweek\Exceptions\InvalidWorkweekInput;
+use App\Enums\ContractStatus;
+use App\Enums\TaxScenario;
+use App\Exceptions\BusinessRuleViolation;
+use App\Models\Analysis;
+use App\Models\Contract;
+use App\Models\TaxParameter;
+use App\Models\User;
+use App\Services\ImpactSimulator;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
+
+/**
+ * Runs the engine for a reviewed contract — tax rebalancing for every scenario
+ * and year with parameters, combined with the 6x1 simulation when the
+ * contract has labor — and stores one Analysis per scenario × year.
+ *
+ * Missing inputs are never filled with assumptions: the row is stored as not
+ * calculable (or without the 6x1 part) with the list of what is missing.
+ */
+final class ContractAnalyzer
+{
+    public function __construct(
+        private readonly ImpactSimulator $simulator,
+        private readonly int $firstYear,
+        private readonly int $lastYear,
+    ) {}
+
+    /**
+     * @return Collection<int, Analysis>
+     */
+    public function run(Contract $contract, ?User $user = null): Collection
+    {
+        if ($contract->status !== ContractStatus::Reviewed) {
+            throw new BusinessRuleViolation('A análise só roda em contratos conferidos.');
+        }
+
+        $contract->loadMissing('supplier');
+        $runUuid = (string) Str::uuid();
+        $analyses = collect();
+
+        foreach (TaxScenario::cases() as $scenario) {
+            $years = $this->yearsWithParameters($scenario);
+
+            if ($years === []) {
+                $analyses->push($this->store($contract, $runUuid, $user, $scenario, $this->firstYear, [], [
+                    MissingTaxParameters::for($this->firstYear, $scenario)->getMessage(),
+                ]));
+
+                continue;
+            }
+
+            foreach ($years as $year) {
+                $analyses->push($this->analyze($contract, $runUuid, $user, $scenario, $year));
+            }
+        }
+
+        return $analyses;
+    }
+
+    private function analyze(Contract $contract, string $runUuid, ?User $user, TaxScenario $scenario, int $year): Analysis
+    {
+        $base = $contract->balance_value ?? $contract->total_value;
+        $missing = [];
+
+        if ($contract->materials_share === null) {
+            $missing[] = 'Percentual dos custos diretos em materiais/insumos (materials_share).';
+        }
+
+        if ($contract->iss_rate === null) {
+            $missing[] = 'Alíquota do ISS (iss_rate).';
+        }
+
+        $issRule = $this->simulator->issRuleFor($contract->ibge_city_code);
+
+        $inputs = [
+            'base_value' => $base,
+            'base_value_source' => $contract->balance_value !== null ? 'saldo a executar' : 'valor global',
+            'tax_regime' => $contract->supplier?->tax_regime?->value,
+            'materials_share' => $contract->materials_share,
+            'iss_rate' => $contract->iss_rate,
+            'proposal_date' => $contract->proposal_date?->toDateString(),
+            'ibge_city_code' => $contract->ibge_city_code,
+            'iss_includes_ibs_cbs' => $issRule->includesIbsCbs,
+            'iss_rule_source' => $issRule->source,
+            'tax_risk_assigned_to_contractor' => $contract->tax_risk_assigned_to_contractor,
+            'labor_share' => $contract->labor_share,
+            'cct_weekly_hours' => $contract->cct_weekly_hours,
+            'cct_monthly_divisor' => $contract->cct_monthly_divisor,
+        ];
+
+        if ($missing !== []) {
+            return $this->store($contract, $runUuid, $user, $scenario, $year, $inputs, $missing);
+        }
+
+        $labor = $this->labor($contract, $base, $year, $missing, $inputs);
+
+        try {
+            $result = $this->simulator->simulate(new RebalancingInput(
+                contractValue: $base,
+                taxRegime: $contract->supplier?->tax_regime,
+                materialsShare: $contract->materials_share,
+                issRate: $contract->iss_rate,
+                referenceYear: $year,
+                scenario: $scenario,
+                proposalDate: $contract->proposal_date?->toDateString(),
+                optsRegularIbsCbs: (bool) $contract->supplier?->opts_regular_ibs_cbs,
+                taxRiskAssignedToContractor: (bool) $contract->tax_risk_assigned_to_contractor,
+                issIncludesIbsCbs: $issRule->includesIbsCbs,
+                issBaseRuleConfirmed: $issRule->confirmed,
+                issBaseRuleSource: $issRule->source,
+            ), $labor);
+        } catch (InvalidSimulationInput|InvalidWorkweekInput|MissingTaxParameters $e) {
+            return $this->store($contract, $runUuid, $user, $scenario, $year, $inputs, [...$missing, $e->getMessage()]);
+        }
+
+        return Analysis::create([
+            'contract_id' => $contract->id,
+            'run_uuid' => $runUuid,
+            'scenario' => $scenario,
+            'reference_year' => $year,
+            'tax_parameter_id' => $result->taxParameterId,
+            'normative_status' => $result->normativeStatus,
+            'calculable' => $result->calculable,
+            'applicable' => $result->applicable,
+            'direction' => $result->direction,
+            'base_value' => $base,
+            'tax_variation_percent' => $result->taxVariationPercent,
+            'tax_variation_amount' => $result->taxVariationAmount,
+            'labor_variation_amount' => $result->laborVariationAmount,
+            'variation_percent' => $result->variationPercent,
+            'variation_amount' => $result->variationAmount,
+            'inputs' => $inputs,
+            'missing' => $missing,
+            'result' => $result->toArray(),
+            'created_by' => $user?->id,
+        ]);
+    }
+
+    /**
+     * 6x1 input when the contract has labor. Without the CCT working hours the
+     * 6x1 part is skipped (and reported) instead of assuming 44h.
+     *
+     * @param  list<string>  $missing
+     * @param  array<string, mixed>  $inputs
+     */
+    private function labor(Contract $contract, string $base, int $year, array &$missing, array &$inputs): ?WorkweekInput
+    {
+        if ($contract->labor_share === null || bccomp($contract->labor_share, '0', 4) === 0) {
+            if ($contract->hasDedicatedLabor()) {
+                $missing[] = 'Contrato com dedicação exclusiva de mão de obra sem o % do preço em mão de obra (labor_share): impacto da escala 6x1 não calculado.';
+            }
+
+            return null;
+        }
+
+        if ($contract->cct_weekly_hours === null) {
+            $missing[] = 'Jornada semanal da convenção coletiva (cct_weekly_hours): impacto da escala 6x1 não calculado.';
+
+            return null;
+        }
+
+        $divisor = $contract->cct_monthly_divisor;
+
+        if ($divisor === null) {
+            $divisor = bcmul($contract->cct_weekly_hours, '5', 2);
+            $missing[] = "Divisor mensal da convenção coletiva não informado: adotado jornada × 5 = {$divisor}.";
+            $inputs['cct_monthly_divisor_assumed'] = $divisor;
+        }
+
+        return new WorkweekInput(
+            laborCost: bcdiv(bcmul($base, $contract->labor_share, 6), '100', 2),
+            cctWeeklyHours: $contract->cct_weekly_hours,
+            cctMonthlyDivisor: $divisor,
+            referenceDate: sprintf('%d-01-01', $year),
+        );
+    }
+
+    /** @return list<int> */
+    private function yearsWithParameters(TaxScenario $scenario): array
+    {
+        $years = [];
+
+        for ($year = $this->firstYear; $year <= $this->lastYear; $year++) {
+            if (TaxParameter::findEffective(sprintf('%d-01-01', $year), $scenario) !== null) {
+                $years[] = $year;
+            }
+        }
+
+        return $years;
+    }
+
+    /**
+     * @param  array<string, mixed>  $inputs
+     * @param  list<string>  $missing
+     */
+    private function store(Contract $contract, string $runUuid, ?User $user, TaxScenario $scenario, int $year, array $inputs, array $missing): Analysis
+    {
+        return Analysis::create([
+            'contract_id' => $contract->id,
+            'run_uuid' => $runUuid,
+            'scenario' => $scenario,
+            'reference_year' => $year,
+            'calculable' => false,
+            'base_value' => $inputs['base_value'] ?? null,
+            'inputs' => $inputs,
+            'missing' => $missing,
+            'created_by' => $user?->id,
+        ]);
+    }
+}

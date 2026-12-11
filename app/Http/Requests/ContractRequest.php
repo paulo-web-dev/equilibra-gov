@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\BrazilianState;
 use App\Enums\ContractCategory;
 use App\Models\Contract;
 use App\Tenancy\TenantContext;
@@ -21,7 +22,9 @@ class ContractRequest extends FormRequest
 {
     private const MONEY = '/^\d{1,13}(\.\d{1,2})?$/';
 
-    private const MONEY_FIELDS = ['total_value', 'monthly_value'];
+    private const MONEY_FIELDS = ['total_value', 'monthly_value', 'balance_value'];
+
+    private const PERCENT = '/^\d{1,3}(\.\d{1,4})?$/';
 
     public function authorize(): bool
     {
@@ -30,7 +33,7 @@ class ContractRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        foreach (self::MONEY_FIELDS as $field) {
+        foreach ([...self::MONEY_FIELDS, 'iss_rate', 'materials_share', 'labor_share'] as $field) {
             $value = $this->input($field);
 
             if (is_int($value) || is_float($value)) {
@@ -62,11 +65,26 @@ class ContractRequest extends FormRequest
             'signed_on' => ['nullable', 'date_format:Y-m-d'],
             'starts_on' => [$presence, 'date_format:Y-m-d'],
             'ends_on' => ['nullable', 'date_format:Y-m-d'],
+            'balance_value' => ['nullable', 'regex:'.self::MONEY],
+            'proposal_date' => ['nullable', 'date_format:Y-m-d'],
+            'ibge_city_code' => ['nullable', 'digits:7'],
+            'city' => ['nullable', 'string', 'max:255'],
+            'state' => ['nullable', Rule::enum(BrazilianState::class)],
+            'iss_rate' => ['nullable', 'regex:'.self::PERCENT, 'numeric', 'between:0,5'],
+            'materials_share' => ['nullable', 'regex:'.self::PERCENT, 'numeric', 'between:0,100'],
+            'labor_share' => ['nullable', 'regex:'.self::PERCENT, 'numeric', 'between:0,100'],
+            'cct_weekly_hours' => ['nullable', 'numeric', 'gt:0', 'max:44'],
+            'cct_monthly_divisor' => ['nullable', 'numeric', 'gt:0', 'max:400'],
+            'adjustment_clause' => ['nullable', 'string', 'max:5000'],
+            'revision_clause' => ['nullable', 'string', 'max:5000'],
+            'risk_matrix_clause' => ['nullable', 'string', 'max:5000'],
+            'tax_risk_assigned_to_contractor' => ['nullable', 'boolean'],
         ];
     }
 
     public function messages(): array
     {
+        $percent = 'O campo :attribute deve ser um percentual com até quatro casas decimais e ponto como separador (ex.: 5.00).';
         $money = 'O campo :attribute deve ser um valor não negativo com até duas casas decimais e ponto como separador (ex.: 1500000.00).';
 
         return [
@@ -74,6 +92,10 @@ class ContractRequest extends FormRequest
             'number.unique' => 'Já existe um contrato com este número.',
             'total_value.regex' => $money,
             'monthly_value.regex' => $money,
+            'balance_value.regex' => $money,
+            'iss_rate.regex' => $percent,
+            'materials_share.regex' => $percent,
+            'labor_share.regex' => $percent,
         ];
     }
 

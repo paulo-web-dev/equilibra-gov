@@ -1,0 +1,105 @@
+<?php
+
+namespace App\Domain\Extraction;
+
+use App\Domain\Extraction\Data\FieldDefinition;
+use App\Domain\Extraction\Data\FieldType;
+use App\Enums\BrazilianState;
+use App\Enums\ContractCategory;
+use App\Enums\TaxRegime;
+
+/**
+ * The contract fields the extraction looks for, in a fixed order. The order
+ * and the texts are part of the cached prompt prefix: changing them is a
+ * prompt change (new cache entry, re-check the evaluation).
+ */
+final class FieldCatalog
+{
+    /** @var array<string, FieldDefinition>|null */
+    private static ?array $definitions = null;
+
+    /** @return array<string, FieldDefinition> */
+    public static function all(): array
+    {
+        return self::$definitions ??= self::build();
+    }
+
+    public static function get(string $key): ?FieldDefinition
+    {
+        return self::all()[$key] ?? null;
+    }
+
+    /** @return list<string> */
+    public static function keys(): array
+    {
+        return array_keys(self::all());
+    }
+
+    /** @return array<string, FieldDefinition> */
+    private static function build(): array
+    {
+        $fields = [
+            new FieldDefinition('number', 'Número do contrato', FieldType::Text,
+                'Número do instrumento como escrito (ex.: "012/2024"). Não confunda com o número do processo ou da licitação.'),
+            new FieldDefinition('object', 'Objeto', FieldType::Text,
+                'Texto da cláusula do objeto, resumido em até 3 frases sem mudar o sentido.'),
+            new FieldDefinition('category', 'Categoria (Lei 14.133/2021)', FieldType::Choice,
+                'Classifique o objeto: compra; servico; servico_dedicacao_exclusiva (serviço contínuo com postos de trabalho e mão de obra residente, como limpeza, vigilância, portaria, recepção); obra_servico_engenharia; locacao; outro. Use confiança média quando a classificação for sua, e diga no motivo em que se baseou.',
+                array_map(fn (ContractCategory $c) => $c->value, ContractCategory::cases())),
+            new FieldDefinition('contractor_name', 'Contratada (razão social)', FieldType::Text,
+                'Razão social da empresa contratada, como escrita no documento.'),
+            new FieldDefinition('contractor_cnpj', 'CNPJ da contratada', FieldType::Cnpj,
+                'CNPJ da contratada (não o do órgão contratante). Pode ser numérico ou alfanumérico. Copie exatamente os caracteres.'),
+            new FieldDefinition('contractor_tax_regime', 'Regime tributário da contratada', FieldType::Choice,
+                'mei, simples_nacional, lucro_presumido ou lucro_real. Só preencha se o documento declarar o regime (ex.: "optante pelo Simples Nacional") ou se a planilha de custos trouxer as alíquotas de PIS/Cofins: 0,65% + 3,00% indica lucro_presumido e 1,65% + 7,60% indica lucro_real; nesse caso use confiança média e explique no motivo. Sem essas evidências, devolva vazio: o regime nunca é presumido.',
+                array_map(fn (TaxRegime $r) => $r->value, TaxRegime::cases())),
+            new FieldDefinition('total_value', 'Valor global', FieldType::Money,
+                'Valor global ou total do contrato (ou do aditivo, se o documento for um aditivo que altera o valor).'),
+            new FieldDefinition('monthly_value', 'Valor mensal', FieldType::Money,
+                'Valor mensal, quando o contrato o informar (serviços contínuos). Não calcule dividindo o valor global.'),
+            new FieldDefinition('balance_value', 'Saldo a executar', FieldType::Money,
+                'Saldo contratual ainda não executado, quando o documento o informar (comum em aditivos e apostilamentos). Não calcule.'),
+            new FieldDefinition('signed_on', 'Data de assinatura', FieldType::Date,
+                'Data em que o instrumento foi assinado.'),
+            new FieldDefinition('starts_on', 'Início da vigência', FieldType::Date,
+                'Data de início da vigência. Se o contrato disser "a partir da assinatura", use a data de assinatura e explique no motivo.'),
+            new FieldDefinition('ends_on', 'Fim da vigência', FieldType::Date,
+                'Data final da vigência. Se vier como prazo ("12 meses"), calcule a partir do início, use confiança média e mostre a conta no motivo.'),
+            new FieldDefinition('proposal_date', 'Data da proposta', FieldType::Date,
+                'Data da proposta de preços da contratada (ou data-base do orçamento, se for o que o documento informar; diga qual no motivo). É usada para saber se a proposta é anterior à LC 214/2025.'),
+            new FieldDefinition('city', 'Município da prestação', FieldType::Text,
+                'Município onde o serviço é prestado ou o bem é entregue (é o que define o ISS). Sem a UF.'),
+            new FieldDefinition('state', 'UF da prestação', FieldType::Choice,
+                'Sigla da UF do município da prestação.',
+                array_map(fn (BrazilianState $s) => $s->value, BrazilianState::cases())),
+            new FieldDefinition('ibge_city_code', 'Código IBGE do município', FieldType::IbgeCode,
+                'Código IBGE de 7 dígitos, SOMENTE se estiver escrito no documento. Não o deduza do nome do município.'),
+            new FieldDefinition('iss_rate', 'Alíquota do ISS', FieldType::Percent,
+                'Alíquota do ISS em %, geralmente na planilha de custos (módulo de tributos).'),
+            new FieldDefinition('materials_share', '% dos custos diretos em materiais/insumos', FieldType::Percent,
+                'Participação de materiais, insumos e equipamentos nos CUSTOS DIRETOS (antes de custos indiretos, lucro e tributos). Se a planilha trouxer os valores, calcule a razão, use confiança média e mostre a conta no motivo. Não estime sem planilha.'),
+            new FieldDefinition('labor_share', '% do preço em mão de obra', FieldType::Percent,
+                'Participação da mão de obra (remuneração, encargos e benefícios dos postos, com sua parte de custos indiretos, lucro e tributos) no PREÇO total. Calcule só a partir da planilha de custos, com confiança média e a conta no motivo.'),
+            new FieldDefinition('cct_weekly_hours', 'Jornada semanal da convenção coletiva', FieldType::Hours,
+                'Jornada semanal em horas usada na planilha ou prevista na convenção coletiva citada (ex.: 44). Escala 12x36 não é jornada semanal: devolva vazio e explique no motivo.'),
+            new FieldDefinition('cct_monthly_divisor', 'Divisor mensal de horas', FieldType::Hours,
+                'Divisor mensal de horas usado na planilha (ex.: 220).'),
+            new FieldDefinition('adjustment_clause', 'Cláusula de reajuste', FieldType::Text,
+                'Resumo da cláusula de reajuste ou repactuação: índice, periodicidade e data-base.'),
+            new FieldDefinition('revision_clause', 'Cláusula de revisão / reequilíbrio', FieldType::Text,
+                'Resumo da cláusula de revisão ou reequilíbrio econômico-financeiro, inclusive o que disser sobre alteração de tributos.'),
+            new FieldDefinition('risk_matrix_clause', 'Matriz de risco', FieldType::Text,
+                'Resumo da matriz de riscos: quem assume o risco de alteração da carga tributária (ou da legislação) e outros riscos econômicos relevantes.'),
+            new FieldDefinition('tax_risk_assigned_to_contractor', 'Risco tributário alocado à contratada', FieldType::Boolean,
+                'true se a matriz de riscos ou o contrato atribuir à contratada o risco de alteração de tributos; false se atribuir ao contratante ou disser que gera reequilíbrio. Vazio se o documento não tratar disso.'),
+        ];
+
+        $byKey = [];
+
+        foreach ($fields as $field) {
+            $byKey[$field->key] = $field;
+        }
+
+        return $byKey;
+    }
+}

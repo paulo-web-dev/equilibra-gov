@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Casts\DateOnly;
 use App\Enums\ContractCategory;
+use App\Enums\ContractStatus;
 use App\Tenancy\BelongsToTenant;
 use Carbon\CarbonInterface;
 use Database\Factories\ContractFactory;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use InvalidArgumentException;
 
@@ -21,19 +23,41 @@ use InvalidArgumentException;
  * must belong to the same tenant — enforced by a composite foreign key
  * (tenant_id, supplier_id) and by request validation.
  *
+ * Drafts (status "rascunho", created by an AI extraction) keep their working
+ * values in extracted_fields and may have the columns below empty; a reviewed
+ * contract ("conferido") always has supplier, number, object, category,
+ * total value and start date.
+ *
  * @property int $id
  * @property int $tenant_id
- * @property int $supplier_id
- * @property string $number
+ * @property int|null $supplier_id
+ * @property ContractStatus $status
+ * @property string|null $number
  * @property string|null $procurement_process
  * @property string|null $pncp_control_number
- * @property string $object
- * @property ContractCategory $category
- * @property string $total_value
+ * @property string|null $object
+ * @property ContractCategory|null $category
+ * @property string|null $total_value
  * @property string|null $monthly_value
  * @property Carbon|null $signed_on
- * @property Carbon $starts_on
+ * @property Carbon|null $starts_on
  * @property Carbon|null $ends_on
+ * @property string|null $balance_value
+ * @property Carbon|null $proposal_date
+ * @property string|null $ibge_city_code
+ * @property string|null $city
+ * @property string|null $state
+ * @property string|null $iss_rate
+ * @property string|null $materials_share
+ * @property string|null $labor_share
+ * @property string|null $cct_weekly_hours
+ * @property string|null $cct_monthly_divisor
+ * @property string|null $adjustment_clause
+ * @property string|null $revision_clause
+ * @property string|null $risk_matrix_clause
+ * @property bool|null $tax_risk_assigned_to_contractor
+ * @property Carbon|null $reviewed_at
+ * @property int|null $reviewed_by
  */
 class Contract extends Model
 {
@@ -52,6 +76,25 @@ class Contract extends Model
         'signed_on',
         'starts_on',
         'ends_on',
+        'balance_value',
+        'proposal_date',
+        'ibge_city_code',
+        'city',
+        'state',
+        'iss_rate',
+        'materials_share',
+        'labor_share',
+        'cct_weekly_hours',
+        'cct_monthly_divisor',
+        'adjustment_clause',
+        'revision_clause',
+        'risk_matrix_clause',
+        'tax_risk_assigned_to_contractor',
+    ];
+
+    /** Manually typed contracts are reviewed by definition; drafts are set explicitly. */
+    protected $attributes = [
+        'status' => 'conferido',
     ];
 
     protected function casts(): array
@@ -63,6 +106,16 @@ class Contract extends Model
             'signed_on' => DateOnly::class,
             'starts_on' => DateOnly::class,
             'ends_on' => DateOnly::class,
+            'status' => ContractStatus::class,
+            'balance_value' => 'decimal:2',
+            'proposal_date' => DateOnly::class,
+            'iss_rate' => 'decimal:4',
+            'materials_share' => 'decimal:4',
+            'labor_share' => 'decimal:4',
+            'cct_weekly_hours' => 'decimal:2',
+            'cct_monthly_divisor' => 'decimal:2',
+            'tax_risk_assigned_to_contractor' => 'boolean',
+            'reviewed_at' => 'datetime',
         ];
     }
 
@@ -82,6 +135,35 @@ class Contract extends Model
     }
 
     /**
+     * @return HasMany<ContractDocument, $this>
+     */
+    public function documents(): HasMany
+    {
+        return $this->hasMany(ContractDocument::class);
+    }
+
+    /**
+     * @return HasMany<ExtractedField, $this>
+     */
+    public function extractedFields(): HasMany
+    {
+        return $this->hasMany(ExtractedField::class);
+    }
+
+    /**
+     * @return HasMany<Analysis, $this>
+     */
+    public function analyses(): HasMany
+    {
+        return $this->hasMany(Analysis::class);
+    }
+
+    public function isDraft(): bool
+    {
+        return $this->status === ContractStatus::Draft;
+    }
+
+    /**
      * Contracts in force on the given date.
      *
      * @param  Builder<Contract>  $query
@@ -98,17 +180,25 @@ class Contract extends Model
     {
         $day = Carbon::parse($date)->startOfDay();
 
-        return $this->starts_on->lte($day) && ($this->ends_on === null || $this->ends_on->gte($day));
+        return $this->starts_on !== null && $this->starts_on->lte($day) && ($this->ends_on === null || $this->ends_on->gte($day));
     }
 
     public function hasDedicatedLabor(): bool
     {
-        return $this->category->hasDedicatedLabor();
+        return $this->category?->hasDedicatedLabor() ?? false;
     }
 
     private function assertConsistent(): void
     {
-        foreach (['total_value', 'monthly_value'] as $field) {
+        if ($this->status === ContractStatus::Reviewed) {
+            foreach (['supplier_id', 'number', 'object', 'category', 'total_value', 'starts_on'] as $required) {
+                if ($this->getAttribute($required) === null) {
+                    throw new InvalidArgumentException("Contrato conferido sem {$required}.");
+                }
+            }
+        }
+
+        foreach (['total_value', 'monthly_value', 'balance_value'] as $field) {
             $value = $this->getAttribute($field);
 
             if ($value !== null && bccomp((string) $value, '0', 2) < 0) {
@@ -116,7 +206,7 @@ class Contract extends Model
             }
         }
 
-        if ($this->ends_on !== null && $this->ends_on->lt($this->starts_on)) {
+        if ($this->starts_on !== null && $this->ends_on !== null && $this->ends_on->lt($this->starts_on)) {
             throw new InvalidArgumentException('O fim da vigência não pode ser anterior ao início.');
         }
     }

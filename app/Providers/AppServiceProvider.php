@@ -2,11 +2,16 @@
 
 namespace App\Providers;
 
+use Anthropic\Client as AnthropicClient;
+use App\Domain\Extraction\ClaudeContractExtractor;
+use App\Domain\Extraction\ContractExtractor;
 use App\Domain\Rebalancing\Data\LegacyTaxRates;
 use App\Domain\Rebalancing\Data\RebalancingRules;
 use App\Domain\Rebalancing\RebalancingCalculator;
 use App\Domain\Workweek\Data\WorkweekRules;
 use App\Domain\Workweek\WorkweekSimulator;
+use App\Services\Contracts\ContractAnalyzer;
+use App\Services\Contracts\DocumentIntake;
 use App\Services\ImpactSimulator;
 use App\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -38,6 +43,30 @@ class AppServiceProvider extends ServiceProvider
             $app->make(WorkweekSimulator::class),
             (bool) $app['config']['equilibra.rebalancing.default_iss_includes_ibs_cbs'],
         ));
+
+        $this->app->bind(ContractAnalyzer::class, fn ($app) => new ContractAnalyzer(
+            $app->make(ImpactSimulator::class),
+            (int) $app['config']['equilibra.analysis.first_year'],
+            (int) $app['config']['equilibra.analysis.last_year'],
+        ));
+
+        $this->app->bind(DocumentIntake::class, fn ($app) => new DocumentIntake(
+            $app['config']['equilibra.extraction.disk'],
+            $app['config']['equilibra.extraction.queue'],
+        ));
+
+        // Built lazily: the API client is only created when an extraction runs.
+        $this->app->bind(ContractExtractor::class, function ($app) {
+            $config = $app['config']['equilibra.extraction'];
+
+            return new ClaudeContractExtractor(
+                client: new AnthropicClient(apiKey: $config['api_key'] ?: null),
+                model: $config['model'],
+                maxTokens: $config['max_tokens'],
+                effort: $config['effort'] ?: null,
+                serverSideFallback: $config['server_side_fallback'],
+            );
+        });
     }
 
     public function boot(): void

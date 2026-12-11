@@ -19,6 +19,8 @@ php artisan test        # ou: vendor/bin/pest
 
 Em ambiente local, o seed cria um tenant de demonstração (`demo@equilibra.gov.test` / `password`).
 
+A extração por IA roda na fila (driver `database`): deixe `php artisan queue:work` rodando. Credenciais da API do Claude: `ant auth login` (perfil lido pelo SDK) ou `ANTHROPIC_API_KEY` no `.env`. Para testar um PDF direto no terminal, sem gravar nada: `php artisan equilibra:extrair caminho/do/contrato.pdf`.
+
 ## API
 
 Todas as rotas ficam sob `/api` e respondem JSON. Exceto a emissão de token, exigem `Authorization: Bearer <token>` e enxergam apenas os dados do tenant do usuário (registro de outro tenant → `404`).
@@ -30,8 +32,14 @@ Todas as rotas ficam sob `/api` e respondem JSON. Exceto a emissão de token, ex
 | `GET` | `/me` | Usuário autenticado e seu tenant. |
 | `GET/POST` | `/suppliers` | Lista (`search`, `per_page`) e cadastra fornecedores. |
 | `GET/PATCH/DELETE` | `/suppliers/{id}` | Consulta, altera e exclui (exclusão bloqueada com `409` se houver contratos). |
-| `GET/POST` | `/contracts` | Lista (`supplier_id`, `category`, `active_on`, `search`, `per_page`) e cadastra contratos. |
-| `GET/PATCH/DELETE` | `/contracts/{id}` | Consulta, altera e exclui. |
+| `GET/POST` | `/contracts` | Lista (`supplier_id`, `category`, `status`, `active_on`, `search`, `per_page`) e cadastra contratos. |
+| `GET/PATCH/DELETE` | `/contracts/{id}` | Consulta, altera e exclui (rascunho não se altera por aqui: `409`; exclusão bloqueada se houver documentos). |
+| `GET/POST` | `/contract-documents` | Lista (`contract_id`, `extraction_status`) e envia PDF (`multipart`: `file`, `type`, `contract_id` opcional). Envio → `202` e extração na fila; arquivo repetido no tenant → `409`. |
+| `GET` | `/contract-documents/{id}` e `/{id}/file` | Situação da extração, tokens e custo estimado; download do PDF. |
+| `GET` | `/contracts/{id}/fields` | Campos extraídos: valor atual, resposta da IA (valor, confiança, trecho, página, motivo) e histórico. |
+| `PATCH` | `/contracts/{id}/fields/{campo}` | `{"value": ...}` corrige (`null` = não consta); `{"confirm": true}` confirma o valor atual. |
+| `POST` | `/contracts/{id}/review` | Marca o rascunho como conferido e roda a análise (devolve as análises). |
+| `GET/POST` | `/contracts/{id}/analyses` | Última análise (`?all=1`: todas) / roda de novo. |
 
 Formatos: valores monetários como string decimal com ponto (`"1500000.00"`); datas `AAAA-MM-DD`; CNPJ com ou sem máscara (inclusive alfanumérico) na entrada, sempre mascarado na saída. Enums trafegam pelo valor em português (`lucro_presumido`, `servico_dedicacao_exclusiva`) com um campo `*_label` ao lado.
 
