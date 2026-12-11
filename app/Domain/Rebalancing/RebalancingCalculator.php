@@ -442,7 +442,7 @@ final class RebalancingCalculator
             $alerts[] = new RebalancingAlert(
                 'risk_matrix',
                 AlertLevel::Info,
-                'A matriz de risco atribui o risco tributário à contratada, mas o reequilíbrio decorrente da reforma se aplica mesmo assim (LC 214/2025, art. 374, §2º).',
+                'O contrato (cláusula ou matriz de riscos) atribui os tributos ou o risco tributário à contratada, mas o reequilíbrio decorrente da reforma se aplica mesmo assim (LC 214/2025, art. 374, §2º).',
             );
         }
 

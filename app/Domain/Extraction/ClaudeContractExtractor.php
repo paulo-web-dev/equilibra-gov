@@ -2,7 +2,6 @@
 
 namespace App\Domain\Extraction;
 
-use Anthropic\Beta\Messages\BetaMessage;
 use Anthropic\Client;
 use Anthropic\Core\Exceptions\APIException;
 use App\Domain\Extraction\Data\ExtractedValue;
@@ -11,6 +10,7 @@ use App\Domain\Extraction\Data\ExtractionResult;
 use App\Domain\Extraction\Data\FieldDefinition;
 use App\Domain\Extraction\Data\FieldType;
 use App\Domain\Extraction\Exceptions\ExtractionFailed;
+use App\Domain\Extraction\Exceptions\ExtractionRefused;
 use App\Domain\Extraction\Exceptions\InvalidFieldValue;
 use App\Enums\Confidence;
 use App\Enums\DocumentType;
@@ -25,9 +25,11 @@ use App\Enums\DocumentType;
  * - The system instructions are static and cached (prompt caching); only the
  *   document and the one-line request vary between calls.
  * - Server-side fallback ("default") retries on another model if the
- *   requested one declines for policy reasons.
+ *   requested one declines for policy reasons (direct calls only: the Batch
+ *   API rejects it, so a refusal in a batch is retried directly).
+ * - Excerpts, reasons and values go through TextRepair (broken PDF encodings).
  */
-final class ClaudeContractExtractor implements ContractExtractor
+final class ClaudeContractExtractor implements ContractExtractor, ExtractionBatch, ExtractionTokenCounter
 {
     private const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
 
@@ -41,6 +43,82 @@ final class ClaudeContractExtractor implements ContractExtractor
 
     public function extract(ExtractionRequest $request): ExtractionResult
     {
+        $params = $this->params($request);
+
+        if ($this->serverSideFallback) {
+            $params['fallbacks'] = 'default';
+            $params['betas'] = [self::FALLBACK_BETA];
+        }
+
+        try {
+            $message = $this->client->beta->messages->create(...$params);
+        } catch (APIException $e) {
+            throw new ExtractionFailed('Falha na chamada à API do Claude: '.$e->getMessage(), previous: $e);
+        }
+
+        return $this->parse($message);
+    }
+
+    /**
+     * Same request, through the Batch API. Server-side fallback is rejected
+     * there: a refusal comes back as ExtractionRefused and the caller retries
+     * with extract().
+     */
+    public function submit(string $customId, ExtractionRequest $request): string
+    {
+        try {
+            $batch = $this->client->messages->batches->create(requests: [
+                ['customID' => $customId, 'params' => $this->params($request)],
+            ]);
+        } catch (APIException $e) {
+            throw new ExtractionFailed('Falha ao enviar o lote à API do Claude: '.$e->getMessage(), previous: $e);
+        }
+
+        return $batch->id;
+    }
+
+    public function collect(string $batchId, string $customId): ?ExtractionResult
+    {
+        try {
+            $batch = $this->client->messages->batches->retrieve($batchId);
+
+            if (self::str($batch->processingStatus) !== 'ended') {
+                return null;
+            }
+
+            foreach ($this->client->messages->batches->resultsStream($batchId) as $entry) {
+                if ($entry->customID !== $customId) {
+                    continue;
+                }
+
+                $type = self::str($entry->result->type);
+
+                if ($type === 'succeeded') {
+                    return $this->parse($entry->result->message);
+                }
+
+                $detail = $type === 'errored' ? self::batchError($entry->result) : '';
+
+                throw new ExtractionFailed(match ($type) {
+                    'errored' => 'O lote da API do Claude devolveu erro para o documento'.($detail === '' ? '.' : ": {$detail}"),
+                    'expired' => 'O lote da API do Claude expirou (24 h) sem processar o documento.',
+                    default => 'O lote da API do Claude foi cancelado.',
+                });
+            }
+        } catch (APIException $e) {
+            throw new ExtractionFailed('Falha ao consultar o lote na API do Claude: '.$e->getMessage(), previous: $e);
+        }
+
+        throw new ExtractionFailed('O lote terminou sem resultado para o documento.');
+    }
+
+    /**
+     * Named arguments of messages->create (also the "params" of a batch request).
+     *
+     * @return array<string, mixed>
+     */
+    private function params(ExtractionRequest $request): array
+    {
         if ($request->pdf === '' || ! str_starts_with($request->pdf, '%PDF')) {
             throw new ExtractionFailed('O arquivo não é um PDF válido.');
         }
@@ -51,47 +129,52 @@ final class ClaudeContractExtractor implements ContractExtractor
             $outputConfig['effort'] = $this->effort;
         }
 
-        try {
-            $message = $this->client->beta->messages->create(
-                maxTokens: $this->maxTokens,
-                model: $this->model,
-                system: [
-                    ['type' => 'text', 'text' => self::systemPrompt(), 'cacheControl' => ['type' => 'ephemeral']],
-                ],
-                messages: [[
-                    'role' => 'user',
-                    'content' => [
-                        [
-                            'type' => 'document',
-                            'source' => [
-                                'type' => 'base64',
-                                'mediaType' => 'application/pdf',
-                                'data' => base64_encode($request->pdf),
-                            ],
-                        ],
-                        [
-                            'type' => 'text',
-                            'text' => DocumentGuidance::request($request->documentType),
+        return [
+            'maxTokens' => $this->maxTokens,
+            'model' => $this->model,
+            'system' => [
+                ['type' => 'text', 'text' => self::systemPrompt(), 'cacheControl' => ['type' => 'ephemeral']],
+            ],
+            'messages' => [[
+                'role' => 'user',
+                'content' => [
+                    [
+                        'type' => 'document',
+                        'source' => [
+                            'type' => 'base64',
+                            'mediaType' => 'application/pdf',
+                            'data' => base64_encode($request->pdf),
                         ],
                     ],
-                ]],
-                outputConfig: $outputConfig,
-                fallbacks: $this->serverSideFallback ? 'default' : null,
-                betas: $this->serverSideFallback ? [self::FALLBACK_BETA] : null,
-            );
-        } catch (APIException $e) {
-            throw new ExtractionFailed('Falha na chamada à API do Claude: '.$e->getMessage(), previous: $e);
-        }
-
-        return $this->parse($message);
+                    [
+                        'type' => 'text',
+                        'text' => DocumentGuidance::request($request->documentType, $request->typeFromTriage),
+                    ],
+                ],
+            ]],
+            'outputConfig' => $outputConfig,
+        ];
     }
 
-    private function parse(BetaMessage $message): ExtractionResult
+    /** Input tokens of the request (free endpoint), for cost estimates. */
+    public function countInputTokens(ExtractionRequest $request): int
     {
-        $stopReason = is_string($message->stopReason) ? $message->stopReason : $message->stopReason?->value;
+        $params = $this->params($request);
+        unset($params['maxTokens']);
+
+        try {
+            return $this->client->messages->countTokens(...$params)->inputTokens;
+        } catch (APIException $e) {
+            throw new ExtractionFailed('Falha na contagem de tokens: '.$e->getMessage(), previous: $e);
+        }
+    }
+
+    private function parse(object $message): ExtractionResult
+    {
+        $stopReason = self::str($message->stopReason);
 
         if ($stopReason === 'refusal') {
-            throw new ExtractionFailed('A IA recusou a leitura do documento. Faça a conferência manual.');
+            throw new ExtractionRefused('A IA recusou a leitura do documento. Faça a conferência manual.');
         }
 
         if ($stopReason === 'max_tokens') {
@@ -115,14 +198,28 @@ final class ClaudeContractExtractor implements ContractExtractor
 
         return new ExtractionResult(
             values: self::interpret($data['fields']),
-            model: $message->model instanceof \BackedEnum ? (string) $message->model->value : (string) $message->model,
+            model: self::str($message->model),
             inputTokens: $message->usage->inputTokens,
             outputTokens: $message->usage->outputTokens,
             cacheReadTokens: $message->usage->cacheReadInputTokens ?? 0,
             cacheCreationTokens: $message->usage->cacheCreationInputTokens ?? 0,
             detectedType: DocumentType::tryFrom((string) ($data['document_type'] ?? '')),
-            detectedTypeReason: trim((string) ($data['document_type_reason'] ?? '')) ?: null,
+            detectedTypeReason: TextRepair::repair(trim((string) ($data['document_type_reason'] ?? ''))) ?: null,
         );
+    }
+
+    private static function batchError(object $result): string
+    {
+        try {
+            return (string) ($result->error->error->message ?? '');
+        } catch (\Throwable) {
+            return '';
+        }
+    }
+
+    private static function str(mixed $value): string
+    {
+        return $value instanceof \BackedEnum ? (string) $value->value : (string) $value;
     }
 
     /**
@@ -163,9 +260,10 @@ final class ClaudeContractExtractor implements ContractExtractor
      */
     private static function interpretItem(FieldDefinition $field, array $item): ExtractedValue
     {
-        $raw = trim((string) ($item['value'] ?? ''));
-        $reason = trim((string) ($item['reason'] ?? '')) ?: null;
-        $excerpt = trim((string) ($item['excerpt'] ?? '')) ?: null;
+        // Text copied from the PDF can carry a broken font encoding ("licitaÁ„o").
+        $raw = trim((string) TextRepair::repair((string) ($item['value'] ?? '')));
+        $reason = trim((string) TextRepair::repair((string) ($item['reason'] ?? ''))) ?: null;
+        $excerpt = trim((string) TextRepair::repair((string) ($item['excerpt'] ?? ''))) ?: null;
         $page = is_int($item['page'] ?? null) && $item['page'] > 0 ? $item['page'] : null;
 
         if (($item['found'] ?? false) !== true || $raw === '') {

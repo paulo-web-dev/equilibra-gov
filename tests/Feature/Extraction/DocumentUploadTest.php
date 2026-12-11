@@ -5,8 +5,6 @@ use App\Jobs\ExtractContractDocument;
 use App\Models\Contract;
 use App\Models\ContractDocument;
 use App\Models\Tenant;
-use App\Services\Contracts\ContractEnricher;
-use App\Services\Contracts\ExtractionRecorder;
 use App\Tenancy\TenantContext;
 use App\Tenancy\TenantScope;
 use Illuminate\Http\UploadedFile;
@@ -158,9 +156,7 @@ describe('tenant isolation of files', function () {
         app()->instance(ContractExtractor::class, $fake);
         app(TenantContext::class)->forget();
 
-        (new ExtractContractDocument($this->owner->tenant_id, $this->documentId))->handle(
-            app(TenantContext::class), $fake, app(ExtractionRecorder::class), app(ContractEnricher::class),
-        );
+        app()->call([new ExtractContractDocument($this->owner->tenant_id, $this->documentId), 'handle']);
 
         $contract = Contract::withoutGlobalScope(TenantScope::class)->sole();
         expect($contract->tenant_id)->toBe($this->owner->tenant_id)

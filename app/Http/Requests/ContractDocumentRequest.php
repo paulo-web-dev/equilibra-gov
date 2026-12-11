@@ -32,6 +32,7 @@ class ContractDocumentRequest extends FormRequest
                 },
             ],
             'type' => ['nullable', Rule::enum(DocumentType::class)], // absent: the AI identifies it
+            'force' => ['nullable', 'boolean'], // extract even if the triage would skip it
             'contract_id' => ['nullable', 'integer', Rule::exists('contracts', 'id')->where('tenant_id', $tenantId)],
         ];
     }

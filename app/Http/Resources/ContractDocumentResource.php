@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\ExtractionStatus;
 use App\Models\ContractDocument;
 use App\Support\ExtractionCost;
 use Illuminate\Http\Request;
@@ -36,6 +37,7 @@ class ContractDocumentResource extends JsonResource
                 'error' => $this->extraction_error,
                 'model' => $this->extraction_model,
                 'extracted_at' => $this->extracted_at?->toIso8601String(),
+                'batch' => $this->extraction_batch_id !== null,
                 'usage' => $this->input_tokens === null ? null : [
                     'input_tokens' => $this->input_tokens,
                     'output_tokens' => $this->output_tokens,
@@ -43,6 +45,15 @@ class ContractDocumentResource extends JsonResource
                     'cache_creation_tokens' => $this->cache_creation_tokens,
                     'estimated_cost_usd' => $this->estimatedCost(),
                 ],
+            ],
+            'triage' => $this->triage_category === null && $this->triage_reason === null ? null : [
+                'category' => $this->triage_category?->value,
+                'category_label' => $this->triage_category?->label(),
+                'skipped' => $this->extraction_status === ExtractionStatus::SkippedByTriage,
+                'reason' => $this->triage_reason,
+                'method' => $this->triage_method,
+                'model' => $this->triage_model,
+                'estimated_cost_usd' => ExtractionCost::triage($this->triage_input_tokens, $this->triage_output_tokens),
             ],
             'download_url' => route('api.contract-documents.file', $this->id),
             'created_at' => $this->created_at?->toIso8601String(),
@@ -56,6 +67,7 @@ class ContractDocumentResource extends JsonResource
             (int) $this->output_tokens,
             (int) $this->cache_read_tokens,
             (int) $this->cache_creation_tokens,
+            batch: $this->extraction_batch_id !== null,
         );
     }
 }

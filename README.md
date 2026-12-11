@@ -21,6 +21,8 @@ Em ambiente local, o seed cria um tenant de demonstração (`demo@equilibra.gov.
 
 A extração por IA roda na fila (driver `database`): deixe `php artisan queue:work` rodando. Credenciais da API do Claude: `ant auth login` (perfil lido pelo SDK) ou `ANTHROPIC_API_KEY` no `.env`. Para testar no terminal, sem gravar nada: `php artisan equilibra:extrair contrato.pdf bdi.pdf` (ou uma pasta; a IA identifica o tipo de cada arquivo, ou use `--tipo=`). Os documentos são consolidados num único rascunho, com a origem de cada campo; `--salvar --tenant=<id>` grava esse rascunho.
 
+Antes da extração, uma triagem barata (Claude Haiku, só a 1ª página) classifica cada arquivo e **pula** projetos de engenharia, memoriais, pareceres e avisos de sessão (a lista sai no fim; `--todos` extrai tudo). `--estimar` faz só a triagem e conta os tokens, sem extrair, e mostra o custo direto e em lote. Na fila, a extração vai pela Batch API (metade do preço, resposta em até 24 h; `EQUILIBRA_EXTRACTION_BATCH=false` desliga).
+
 Depois da extração, o rascunho é enriquecido sem IA: regime tributário por prioridade (usuário > Receita Simples/MEI > BDI do contrato > ECF > IA; Receita pela BrasilAPI, cache de 30 dias) e código IBGE pelo município e UF (o seed carrega os 5.571 municípios). Para consultar um CNPJ no terminal: `php artisan equilibra:cnpj 00.000.000/0001-00`.
 
 ## API
@@ -37,7 +39,8 @@ Todas as rotas ficam sob `/api` e respondem JSON. Exceto a emissão de token, ex
 | `GET/POST` | `/contracts` | Lista (`supplier_id`, `category`, `status`, `active_on`, `search`, `per_page`) e cadastra contratos. |
 | `GET/PATCH/DELETE` | `/contracts/{id}` | Consulta, altera e exclui (rascunho não se altera por aqui: `409`; exclusão bloqueada se houver documentos). |
 | `GET/POST` | `/contract-documents` | Lista (`contract_id`, `extraction_status`) e envia PDF (`multipart`: `file`; `type` e `contract_id` opcionais — sem `type`, a IA identifica o tipo). Envio → `202` e extração na fila; arquivo repetido no tenant → `409`. |
-| `GET` | `/contract-documents/{id}` e `/{id}/file` | Situação da extração, tokens e custo estimado; download do PDF. |
+| `GET` | `/contract-documents/{id}` e `/{id}/file` | Situação da extração e da triagem, tokens e custo estimado; download do PDF. |
+| `POST` | `/contract-documents/{id}/extract` | Extrai um documento pulado na triagem ou com falha (`202`). No envio, `force=1` já dispensa a decisão da triagem. |
 | `GET` | `/contracts/{id}/fields` | Campos extraídos: valor atual, resposta da IA (valor, confiança, trecho, página, motivo) e histórico. |
 | `PATCH` | `/contracts/{id}/fields/{campo}` | `{"value": ...}` corrige (`null` = não consta); `{"confirm": true}` confirma o valor atual. |
 | `POST` | `/contracts/{id}/enrich` | Refaz o enriquecimento do rascunho (Receita via BrasilAPI e IBGE); `?fresh=1` ignora o cache do CNPJ. |

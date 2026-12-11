@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\DocumentType;
 use App\Enums\ExtractionStatus;
+use App\Enums\TriageCategory;
 use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -35,6 +36,14 @@ use Illuminate\Support\Carbon;
  * @property int|null $cache_read_tokens
  * @property int|null $cache_creation_tokens
  * @property Carbon|null $extracted_at
+ * @property TriageCategory|null $triage_category
+ * @property string|null $triage_reason why it was classified so, or why it was not triaged
+ * @property string|null $triage_method texto_1a_pagina | pdf_inteiro
+ * @property string|null $triage_model
+ * @property int $triage_input_tokens
+ * @property int $triage_output_tokens
+ * @property string|null $extraction_batch_id Message Batches API (queue flow)
+ * @property Carbon|null $extraction_batch_submitted_at
  */
 class ContractDocument extends Model
 {
@@ -61,6 +70,14 @@ class ContractDocument extends Model
         'cache_read_tokens',
         'cache_creation_tokens',
         'extracted_at',
+        'triage_category',
+        'triage_reason',
+        'triage_method',
+        'triage_model',
+        'triage_input_tokens',
+        'triage_output_tokens',
+        'extraction_batch_id',
+        'extraction_batch_submitted_at',
     ];
 
     protected function casts(): array
@@ -75,6 +92,10 @@ class ContractDocument extends Model
             'cache_read_tokens' => 'integer',
             'cache_creation_tokens' => 'integer',
             'extracted_at' => 'datetime',
+            'triage_category' => TriageCategory::class,
+            'triage_input_tokens' => 'integer',
+            'triage_output_tokens' => 'integer',
+            'extraction_batch_submitted_at' => 'datetime',
         ];
     }
 
@@ -87,6 +108,12 @@ class ContractDocument extends Model
     }
 
     /** Folder of a tenant on the private disk. */
+    /** custom_id of its Message Batches API request (^[a-zA-Z0-9_-]{1,64}$). */
+    public function batchCustomId(): string
+    {
+        return 'doc_'.$this->id;
+    }
+
     public static function directoryFor(int $tenantId): string
     {
         return "tenants/{$tenantId}/contract-documents";

@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Enums\DocumentType;
 use App\Enums\ExtractionStatus;
+use App\Exceptions\BusinessRuleViolation;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ContractDocumentRequest;
 use App\Http\Resources\ContractDocumentResource;
+use App\Jobs\ExtractContractDocument;
 use App\Models\Contract;
 use App\Models\ContractDocument;
 use App\Services\Contracts\DocumentIntake;
@@ -49,9 +51,26 @@ class ContractDocumentController extends Controller
             $request->filled('type') ? DocumentType::from($request->input('type')) : null,
             $request->user(),
             $contract,
+            force: $request->boolean('force'),
         );
 
         return ContractDocumentResource::make($document)->response()->setStatusCode(Response::HTTP_ACCEPTED);
+    }
+
+    /**
+     * Extracts a document the triage skipped (or whose extraction failed), skipping the triage: 202.
+     */
+    public function extract(ContractDocument $contractDocument): JsonResponse
+    {
+        if (! in_array($contractDocument->extraction_status, [ExtractionStatus::SkippedByTriage, ExtractionStatus::Failed], true)) {
+            throw new BusinessRuleViolation('Só documentos pulados na triagem ou com extração falha podem ser extraídos de novo.');
+        }
+
+        $contractDocument->update(['extraction_status' => ExtractionStatus::Pending, 'extraction_error' => null]);
+        ExtractContractDocument::dispatch($contractDocument->tenant_id, $contractDocument->id, force: true)
+            ->onQueue(config('equilibra.extraction.queue'));
+
+        return ContractDocumentResource::make($contractDocument->refresh())->response()->setStatusCode(Response::HTTP_ACCEPTED);
     }
 
     public function show(ContractDocument $contractDocument): ContractDocumentResource

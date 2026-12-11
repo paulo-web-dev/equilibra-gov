@@ -73,6 +73,35 @@ return [
             'cache_read' => '0.10',
             'cache_write' => '2.50',
         ],
+        // Queue flow: Message Batches API (half the price, answer within 24 h). The
+        // interactive command (equilibra:extrair) always calls the API directly.
+        'batch' => (bool) env('EQUILIBRA_EXTRACTION_BATCH', true),
+        'batch_discount' => '0.50',           // price multiplier of the Batch API
+        'batch_poll_seconds' => (int) env('EQUILIBRA_BATCH_POLL_SECONDS', 60),
+        'batch_max_poll_seconds' => 900,      // backoff ceiling between checks
+        'batch_give_up_hours' => 26,          // batches expire after 24 h
+        // Output tokens assumed per document in estimates (equilibra:extrair --estimar):
+        // 33 fields with excerpts, plus adaptive thinking.
+        'estimated_output_tokens' => (int) env('EQUILIBRA_ESTIMATED_OUTPUT_TOKENS', 8000),
+    ],
+
+    /*
+    | Triage before the extraction: a small model reads only the first page and
+    | skips engineering projects, memorials, opinions and session notices.
+    */
+    'triage' => [
+        'enabled' => (bool) env('EQUILIBRA_TRIAGE', true),
+        'model' => env('EQUILIBRA_TRIAGE_MODEL', 'claude-haiku-5-5'),
+        'max_tokens' => (int) env('EQUILIBRA_TRIAGE_MAX_TOKENS', 2048),
+        'effort' => env('EQUILIBRA_TRIAGE_EFFORT', 'low'),
+        // Above this size the first page is not isolated (the parser loads the whole file).
+        'max_text_mb' => (int) env('EQUILIBRA_TRIAGE_MAX_TEXT_MB', 5),
+        // Fewer non-space characters on the first page = scanned: the PDF goes instead.
+        'min_text_chars' => 200,
+        // claude-haiku-5-5, US$ per million tokens; prompts above 100K tokens cost more.
+        'pricing' => ['input' => '0.10', 'output' => '0.50'],
+        'pricing_long' => ['input' => '0.50', 'output' => '2.50'],
+        'long_prompt_tokens' => 100000,
     ],
 
     // Years and scenarios the engine runs when a contract is reviewed (only those with parameters).

@@ -20,7 +20,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Several documents of the same draft are consolidated with FieldConsolidator
  * (the document best suited to each field wins). A field reviewed or changed
- * by a person is never touched. When the current value came from another
+ * by a person is never touched. A field missing from every document says
+ * which documents were read. When the current value came from another
  * source (Receita, IBGE, BDI, ECF), only the AI evidence is updated — the
  * enrichment that runs next applies the priority between sources.
  */
@@ -49,6 +50,8 @@ final class ExtractionRecorder
                 $this->recordField($contract, $document, $key, $extracted, $existing->get($key));
             }
 
+            $this->listDocumentsOfMissingFields($contract, $document);
+
             $document->fill([
                 'extraction_status' => ExtractionStatus::Completed,
                 'extraction_error' => null,
@@ -62,6 +65,33 @@ final class ExtractionRecorder
 
             return $contract;
         });
+    }
+
+    /**
+     * A field no document has: its reason names every document read, not the
+     * reason given by the first one.
+     */
+    private function listDocumentsOfMissingFields(Contract $contract, ContractDocument $current): void
+    {
+        $read = $contract->documents()
+            ->where('extraction_status', ExtractionStatus::Completed)
+            ->whereKeyNot($current->id)
+            ->orderBy('id')
+            ->get()
+            ->push($current);
+
+        if ($read->count() < 2) {
+            return;
+        }
+
+        $contract->extractedFields()
+            ->whereNull('ai_value')
+            ->whereNull('ai_raw_value') // an unreadable value keeps its own explanation
+            ->whereNull('reviewed_at')
+            ->where('source', FieldSource::Ai->value)
+            ->update(['ai_reason' => FieldConsolidator::missingReason(
+                $read->map(fn (ContractDocument $d) => ['name' => $d->original_name, 'type' => $d->type])->all(),
+            )]);
     }
 
     private function recordType(ContractDocument $document, ExtractionResult $result): void

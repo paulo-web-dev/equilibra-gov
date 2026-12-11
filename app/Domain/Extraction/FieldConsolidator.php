@@ -80,11 +80,12 @@ final class FieldConsolidator
     }
 
     /**
-     * @param  list<array{type: ?DocumentType, result: ExtractionResult}>  $documents  in order (later = newer)
+     * @param  list<array{type: ?DocumentType, result: ExtractionResult, name?: string}>  $documents  in order (later = newer)
      * @return array<string, array{value: ExtractedValue, document: ?int}> document = index in $documents (null when no document has it)
      */
     public static function consolidate(array $documents): array
     {
+        $read = array_map(fn ($d) => ['name' => $d['name'] ?? null, 'type' => $d['type']], $documents);
         $chosen = [];
 
         foreach (FieldCatalog::keys() as $key) {
@@ -108,10 +109,52 @@ final class FieldConsolidator
                 }
             }
 
+            if ($best !== null && ! $best['value']->found() && count($documents) > 1) {
+                // Missing everywhere: the reason lists every document read, not the first one's.
+                $invalid = self::firstInvalid($documents, $key);
+                $best['value'] = $invalid ?? ExtractedValue::missing($key, self::missingReason($read));
+            }
+
             $chosen[$key] = ['value' => $best['value'] ?? ExtractedValue::missing($key, 'Nenhum documento trouxe este campo.'), 'document' => $best['document'] ?? null];
         }
 
         return $chosen;
+    }
+
+    /**
+     * Reason of a field no document has.
+     *
+     * @param  list<array{name: ?string, type: ?DocumentType}>  $documents
+     */
+    public static function missingReason(array $documents): string
+    {
+        $names = array_map(
+            fn ($d) => ($d['name'] === null ? 'documento' : "\"{$d['name']}\"").' ('.($d['type']?->label() ?? 'tipo não identificado').')',
+            $documents,
+        );
+
+        return count($names) === 1
+            ? "Não encontrado no documento lido: {$names[0]}."
+            : 'Não encontrado em nenhum dos '.count($names).' documentos lidos: '.implode(', ', $names).'.';
+    }
+
+    /**
+     * A value the AI read but could not normalize keeps its raw text: more
+     * useful in the review than the list of documents.
+     *
+     * @param  list<array{type: ?DocumentType, result: ExtractionResult}>  $documents
+     */
+    private static function firstInvalid(array $documents, string $key): ?ExtractedValue
+    {
+        foreach ($documents as $document) {
+            $value = $document['result']->get($key);
+
+            if ($value !== null && ! $value->found() && $value->rawValue !== null) {
+                return $value;
+            }
+        }
+
+        return null;
     }
 
     private static function weight(?Confidence $confidence): int

@@ -5,7 +5,11 @@ namespace App\Providers;
 use Anthropic\Client as AnthropicClient;
 use App\Domain\Enrichment\CompanyRegistry;
 use App\Domain\Extraction\ClaudeContractExtractor;
+use App\Domain\Extraction\ClaudeDocumentTriage;
 use App\Domain\Extraction\ContractExtractor;
+use App\Domain\Extraction\DocumentTriage;
+use App\Domain\Extraction\ExtractionBatch;
+use App\Domain\Extraction\ExtractionTokenCounter;
 use App\Domain\Rebalancing\Data\LegacyTaxRates;
 use App\Domain\Rebalancing\Data\RebalancingRules;
 use App\Domain\Rebalancing\RebalancingCalculator;
@@ -14,6 +18,7 @@ use App\Domain\Workweek\WorkweekSimulator;
 use App\Services\Contracts\ContractAnalyzer;
 use App\Services\Contracts\DocumentIntake;
 use App\Services\Enrichment\BrasilApiCompanyRegistry;
+use App\Services\Extraction\DocumentScreener;
 use App\Services\ImpactSimulator;
 use App\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -68,7 +73,7 @@ class AppServiceProvider extends ServiceProvider
         ));
 
         // Built lazily: the API client is only created when an extraction runs.
-        $this->app->bind(ContractExtractor::class, function ($app) {
+        $this->app->bind(ClaudeContractExtractor::class, function ($app) {
             $config = $app['config']['equilibra.extraction'];
 
             return new ClaudeContractExtractor(
@@ -79,6 +84,27 @@ class AppServiceProvider extends ServiceProvider
                 serverSideFallback: $config['server_side_fallback'],
             );
         });
+        $this->app->bind(ContractExtractor::class, ClaudeContractExtractor::class);
+        $this->app->bind(ExtractionBatch::class, ClaudeContractExtractor::class);
+        $this->app->bind(ExtractionTokenCounter::class, ClaudeContractExtractor::class);
+
+        $this->app->bind(DocumentTriage::class, function ($app) {
+            $config = $app['config']['equilibra.triage'];
+
+            return new ClaudeDocumentTriage(
+                client: new AnthropicClient(apiKey: $app['config']['equilibra.extraction.api_key'] ?: null),
+                model: $config['model'],
+                maxTokens: $config['max_tokens'],
+                effort: $config['effort'] ?: null,
+            );
+        });
+
+        $this->app->bind(DocumentScreener::class, fn ($app) => new DocumentScreener(
+            triage: $app->make(DocumentTriage::class),
+            enabled: (bool) $app['config']['equilibra.triage.enabled'],
+            maxTextBytes: $app['config']['equilibra.triage.max_text_mb'] * 1024 * 1024,
+            minTextChars: $app['config']['equilibra.triage.min_text_chars'],
+        ));
     }
 
     public function boot(): void

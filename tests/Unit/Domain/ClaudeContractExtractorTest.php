@@ -4,6 +4,7 @@ use Anthropic\Client;
 use App\Domain\Extraction\ClaudeContractExtractor;
 use App\Domain\Extraction\Data\ExtractionRequest;
 use App\Domain\Extraction\Exceptions\ExtractionFailed;
+use App\Domain\Extraction\Exceptions\ExtractionRefused;
 use App\Domain\Extraction\FieldCatalog;
 use App\Enums\Confidence;
 use App\Enums\DocumentType;
@@ -241,4 +242,103 @@ describe('document type', function () {
 
         expect($result->detectedType)->toBeNull();
     });
+});
+
+describe('broken PDF encodings', function () {
+    it('repairs accents in excerpts, reasons and text values (Windows-1252 read as Mac Roman)', function () {
+        $history = [];
+        $result = extractorWith([apiAnswer([
+            item('object', 'ContrataÁ„o de empresa para construÁ„o de 20 casas', excerpt: 'Objeto: contrataÁ„o de empresa', reason: 'Lido na cláusula primeira'),
+            item('number', '90001/2026', excerpt: "CONCORR\u{00A0}NCIA ELETR‘NICA", reason: 'Edital da licitaÁ„o'),
+        ])], $history)->extract(new ExtractionRequest(PDF));
+
+        expect($result->get('object')->value)->toBe('Contratação de empresa para construção de 20 casas')
+            ->and($result->get('object')->excerpt)->toBe('Objeto: contratação de empresa')
+            ->and($result->get('number')->reason)->toBe('Edital da licitação')
+            ->and($result->get('number')->excerpt)->toBe('CONCORRÊNCIA ELETRÔNICA');
+    });
+});
+
+/** A Message Batches API object, as the API returns it. */
+function batchObject(string $status): Response
+{
+    return new Response(200, ['Content-Type' => 'application/json'], json_encode([
+        'id' => 'msgbatch_01', 'type' => 'message_batch', 'processing_status' => $status,
+        'request_counts' => ['processing' => $status === 'ended' ? 0 : 1, 'succeeded' => $status === 'ended' ? 1 : 0, 'errored' => 0, 'canceled' => 0, 'expired' => 0],
+        'created_at' => '2026-12-11T10:00:00Z', 'expires_at' => '2026-12-12T10:00:00Z', 'ended_at' => $status === 'ended' ? '2026-12-11T10:05:00Z' : null,
+        'cancel_initiated_at' => null, 'archived_at' => null,
+        'results_url' => $status === 'ended' ? 'https://api.anthropic.com/v1/messages/batches/msgbatch_01/results' : null,
+    ]));
+}
+
+/** @param list<array<string, mixed>> $results */
+function batchResults(array $results): Response
+{
+    return new Response(200, ['Content-Type' => 'application/x-jsonl'], implode("\n", array_map('json_encode', $results))."\n");
+}
+
+function succeeded(string $customId, Response $message): array
+{
+    return ['custom_id' => $customId, 'result' => ['type' => 'succeeded', 'message' => json_decode((string) $message->getBody(), true)]];
+}
+
+describe('Message Batches API', function () {
+    it('submits the same request, without server-side fallback (rejected by the Batch API)', function () {
+        $history = [];
+        $id = extractorWith([batchObject('in_progress')], $history)->submit('doc_7', new ExtractionRequest(PDF, DocumentType::Bdi, typeFromTriage: true));
+
+        $request = $history[0]['request'];
+        $body = json_decode((string) $request->getBody(), true);
+        $params = $body['requests'][0]['params'];
+
+        expect($id)->toBe('msgbatch_01')
+            ->and((string) $request->getUri())->toEndWith('/v1/messages/batches')
+            ->and($request->getHeaderLine('anthropic-beta'))->toBe('')
+            ->and($body['requests'][0]['custom_id'])->toBe('doc_7')
+            ->and($params['model'])->toBe('claude-sonnet-5-5')
+            ->and($params['max_tokens'])->toBe(16000)
+            ->and($params)->not->toHaveKey('fallbacks')
+            ->and($params['system'][0]['cache_control'])->toBe(['type' => 'ephemeral'])
+            ->and($params['messages'][0]['content'][0]['source']['media_type'])->toBe('application/pdf')
+            ->and($params['messages'][0]['content'][1]['text'])->toStartWith('Tipo indicado pela triagem da 1ª página: Composição do BDI (bdi).')
+            ->and($params['output_config']['format']['type'])->toBe('json_schema');
+    });
+
+    it('returns null while processing, then parses the result of its own request', function () {
+        $history = [];
+        $extractor = extractorWith([
+            batchObject('in_progress'),
+            batchObject('ended'),
+            batchResults([
+                succeeded('doc_8', apiAnswer([item('number', '999/2099')])),
+                succeeded('doc_7', apiAnswer([item('number', '015/2024')], type: 'bdi')),
+            ]),
+        ], $history);
+
+        expect($extractor->collect('msgbatch_01', 'doc_7'))->toBeNull();
+
+        $result = $extractor->collect('msgbatch_01', 'doc_7');
+
+        expect($result->get('number')->value)->toBe('015/2024')
+            ->and($result->detectedType)->toBe(DocumentType::Bdi)
+            ->and($result->inputTokens)->toBe(48000)
+            ->and((string) $history[2]['request']->getUri())->toEndWith('/v1/messages/batches/msgbatch_01/results');
+    });
+
+    it('signals a refusal so the caller retries directly, with fallback', function () {
+        $history = [];
+        $extractor = extractorWith([batchObject('ended'), batchResults([succeeded('doc_7', apiAnswer([], 'refusal'))])], $history);
+
+        expect(fn () => $extractor->collect('msgbatch_01', 'doc_7'))->toThrow(ExtractionRefused::class);
+    });
+
+    it('fails clearly on an errored or expired request', function (array $result, string $message) {
+        $history = [];
+        $extractor = extractorWith([batchObject('ended'), batchResults([['custom_id' => 'doc_7', 'result' => $result]])], $history);
+
+        expect(fn () => $extractor->collect('msgbatch_01', 'doc_7'))->toThrow(ExtractionFailed::class, $message);
+    })->with([
+        'errored' => [['type' => 'errored', 'error' => ['type' => 'error', 'error' => ['type' => 'invalid_request_error', 'message' => 'PDF inválido']]], 'devolveu erro para o documento: PDF inválido'],
+        'expired' => [['type' => 'expired'], 'expirou'],
+    ]);
 });

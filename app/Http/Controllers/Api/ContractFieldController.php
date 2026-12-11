@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Domain\Extraction\DraftChecks;
 use App\Domain\Extraction\FieldCatalog;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ExtractedFieldResource;
@@ -25,7 +26,13 @@ class ContractFieldController extends Controller
             ->values();
 
         return ExtractedFieldResource::collection($fields)->additional(['meta' => [
-            'alerts' => ContractEnricher::alerts($contract->enrichment),
+            'alerts' => [
+                ...ContractEnricher::alerts($contract->enrichment),
+                ...array_map(fn ($alert) => $alert->toArray(), DraftChecks::alerts(
+                    $fields->pluck('value', 'field')->all(),
+                    $fields->mapWithKeys(fn ($f) => [$f->field => $f->ai_reason ?? $f->ai_excerpt])->all(),
+                )),
+            ],
             'enrichment' => $contract->enrichment,
         ]]);
     }

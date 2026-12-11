@@ -1,7 +1,10 @@
 <?php
 
 use App\Domain\Extraction\ContractExtractor;
+use App\Domain\Extraction\DocumentTriage;
+use App\Domain\Extraction\ExtractionTokenCounter;
 use App\Enums\DocumentType;
+use App\Enums\TriageCategory;
 use App\Models\Contract;
 use App\Models\ContractDocument;
 use App\Models\ExtractedField;
@@ -11,6 +14,8 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\BrasilApiFake;
 use Tests\Support\FakeContractExtractor;
+use Tests\Support\FakeDocumentTriage;
+use Tests\Support\FakeTokenCounter;
 
 /*
 | Several documents of the same contract → one draft; each field keeps the
@@ -188,5 +193,194 @@ describe('equilibra:extrair with several files', function () {
         $this->artisan('equilibra:extrair', ['arquivos' => [$this->dir], '--salvar' => true])->expectsOutputToContain('--salvar exige --tenant')->assertFailed();
         $this->artisan('equilibra:extrair', ['arquivos' => ["{$this->dir}/nao-existe.pdf"]])->expectsOutputToContain('Arquivo ou pasta não encontrado')->assertFailed();
         $this->artisan('equilibra:extrair', ['arquivos' => [$this->dir], '--tipo' => 'xyz'])->expectsOutputToContain('Tipo inválido em --tipo')->assertFailed();
+    });
+});
+
+/*
+| Regressions from the real test with the folder of the 20 houses (edital +
+| BDI + projects): the BDI regime, the reasons of empty fields, the tax-risk
+| clause and the triage before the extraction.
+*/
+describe('real folder (20 casas) regressions', function () {
+    beforeEach(function () {
+        $this->dir = storage_path('framework/testing/casas-'.uniqid());
+        File::ensureDirectoryExists($this->dir);
+        $this->edital = [...FakeContractExtractor::cleaningContract(),
+            'contractor_cnpj' => null, 'contractor_name' => null, 'contractor_tax_regime' => null, 'monthly_value' => null,
+            'pis_rate' => null, 'cofins_rate' => null, 'pis_cofins_rate' => null, 'tax_risk_assigned_to_contractor' => 'true'];
+        $this->bdi = FakeContractExtractor::bdiSheet(['pis_rate' => null, 'cofins_rate' => null, 'pis_cofins_rate' => '3.6500', 'iss_rate' => '5.0000']);
+    });
+
+    afterEach(fn () => File::deleteDirectory($this->dir));
+
+    function folder(string $dir, array $names): void
+    {
+        foreach ($names as $name) {
+            file_put_contents("{$dir}/{$name}", FakeContractExtractor::pdf($name));
+        }
+    }
+
+    function runJson(array $arguments): array
+    {
+        expect(Artisan::call('equilibra:extrair', [...$arguments, '--json' => true]))->toBe(0);
+        $output = Artisan::output();
+
+        return json_decode(substr($output, strpos($output, "{\n")), true);
+    }
+
+    it('suggests lucro presumido from a BDI with PIS + Cofins = 3,65% in the consolidated draft (no CNPJ yet)', function () {
+        folder($this->dir, ['01-edital.pdf', '02-bdi.pdf']);
+        app()->instance(ContractExtractor::class, FakeContractExtractor::sequence([
+            ['type' => DocumentType::Notice, 'values' => $this->edital],
+            ['type' => DocumentType::Bdi, 'values' => $this->bdi],
+        ]));
+
+        $json = runJson(['arquivos' => [$this->dir]]);
+
+        expect($json['fields']['contractor_tax_regime'])->toMatchArray(['value' => 'lucro_presumido', 'confidence' => 'media'])
+            ->and($json['fields']['contractor_tax_regime']['reason'])->toContain('PIS + Cofins no BDI = 3,65%, regime cumulativo')
+            ->and($json['origins']['contractor_tax_regime'])->toBe('Sugerido pelo BDI do contrato');
+    });
+
+    it('keeps the BDI above the ECF when the CNPJ is known, flagging the divergence', function () {
+        folder($this->dir, ['01-contrato.pdf', '02-bdi.pdf']);
+        app()->instance(ContractExtractor::class, FakeContractExtractor::sequence([
+            ['type' => DocumentType::Contract, 'values' => [...$this->edital, 'contractor_cnpj' => '11222333000181']],
+            ['type' => DocumentType::Bdi, 'values' => $this->bdi],
+        ]));
+
+        $json = runJson(['arquivos' => [$this->dir]]);
+
+        expect($json['fields']['contractor_tax_regime']['value'])->toBe('lucro_presumido')
+            ->and(collect($json['alerts'])->pluck('code'))->toContain('bdi_ecf_diverge', 'regime_choice_required');
+    });
+
+    it('does the same in the API flow (edital, then the BDI)', function () {
+        app()->instance(ContractExtractor::class, FakeContractExtractor::sequence([
+            ['type' => DocumentType::Notice, 'values' => $this->edital],
+            ['type' => DocumentType::Bdi, 'values' => $this->bdi],
+        ]));
+
+        $contract = sendDocument('edital')->contract;
+        sendDocument('bdi', ['contract_id' => $contract->id]);
+
+        $regime = ExtractedField::where('contract_id', $contract->id)->where('field', 'contractor_tax_regime')->first();
+        expect($regime->value)->toBe('lucro_presumido')
+            ->and($regime->source->value)->toBe('bdi')
+            ->and($regime->confidence->value)->toBe('media');
+    });
+
+    it('lists every document read as the reason of a field none of them has (CLI)', function () {
+        folder($this->dir, ['01-edital.pdf', '02-bdi.pdf']);
+        app()->instance(ContractExtractor::class, FakeContractExtractor::sequence([
+            ['type' => DocumentType::Notice, 'values' => $this->edital],
+            ['type' => DocumentType::Bdi, 'values' => $this->bdi],
+        ]));
+
+        $json = runJson(['arquivos' => [$this->dir]]);
+
+        expect($json['fields']['monthly_value'])->toMatchArray(['value' => null, 'document' => null])
+            ->and($json['fields']['monthly_value']['reason'])
+            ->toBe('Não encontrado em nenhum dos 2 documentos lidos: "01-edital.pdf" (Edital), "02-bdi.pdf" (Composição do BDI).');
+    });
+
+    it('lists every document read as the reason of a field none of them has (API)', function () {
+        app()->instance(ContractExtractor::class, FakeContractExtractor::sequence([
+            ['type' => DocumentType::Notice, 'values' => $this->edital],
+            ['type' => DocumentType::Bdi, 'values' => $this->bdi],
+        ]));
+
+        $contract = sendDocument('edital', ['type' => 'edital'])->contract;
+        sendDocument('bdi', ['contract_id' => $contract->id, 'type' => 'bdi']);
+
+        expect(ExtractedField::where('contract_id', $contract->id)->where('field', 'monthly_value')->value('ai_reason'))
+            ->toBe('Não encontrado em nenhum dos 2 documentos lidos: "edital.pdf" (Edital), "bdi.pdf" (Composição do BDI).');
+    });
+
+    it('reminds art. 374, §2º, when a clause puts the taxes on the contractor (CLI and draft)', function () {
+        folder($this->dir, ['01-edital.pdf']);
+        app()->instance(ContractExtractor::class, FakeContractExtractor::sequence([['type' => DocumentType::Notice, 'values' => $this->edital]]));
+
+        $alert = collect(runJson(['arquivos' => [$this->dir]])['alerts'])->firstWhere('code', 'tax_risk_on_contractor');
+        expect($alert['message'])->toContain('o art. 374, §2º, da LC 214/2025 garante-o mesmo assim');
+
+        app()->instance(ContractExtractor::class, FakeContractExtractor::with(['tax_risk_assigned_to_contractor' => 'true']));
+        $contract = sendDocument('contrato')->contract;
+
+        expect(collect($this->getJson("/api/contracts/{$contract->id}/fields")->json('meta.alerts'))->pluck('code'))
+            ->toContain('tax_risk_on_contractor');
+    });
+
+    describe('triage in the command', function () {
+        beforeEach(function () {
+            config(['equilibra.triage.enabled' => true]);
+            app()->instance(DocumentTriage::class, $this->triage = new FakeDocumentTriage([
+                'projeto' => TriageCategory::EngineeringProject,
+                'aviso' => TriageCategory::SessionNotice,
+                'bdi' => TriageCategory::Bdi,
+                'edital' => TriageCategory::Notice,
+            ]));
+            folder($this->dir, ['01-edital.pdf', '02-bdi.pdf', '03-projeto_eletrico.pdf', '04-aviso_de_sessao.pdf']);
+            app()->instance(ContractExtractor::class, $this->extractor = FakeContractExtractor::sequence([
+                ['type' => DocumentType::Notice, 'values' => $this->edital],
+                ['type' => DocumentType::Bdi, 'values' => $this->bdi],
+                ['type' => DocumentType::Contract, 'values' => []],
+                ['type' => DocumentType::Contract, 'values' => []],
+            ]));
+        });
+
+        it('skips projects and session notices, lists them and extracts the rest with the type hint', function () {
+            $this->artisan('equilibra:extrair', ['arquivos' => [$this->dir]])
+                ->expectsOutputToContain('triagem: Projeto de engenharia ou arquitetura (PDF digitalizado, US$ 0.000195) → pular')
+                ->expectsOutputToContain('Pulados na triagem')
+                ->expectsOutputToContain('(2 pulado(s) na triagem)')
+                ->assertSuccessful();
+
+            expect($this->extractor->calls)->toHaveCount(2)
+                ->and($this->extractor->calls[1]->documentType)->toBe(DocumentType::Bdi)
+                ->and($this->extractor->calls[1]->typeFromTriage)->toBeTrue();
+        });
+
+        it('extracts everything with --todos', function () {
+            $this->artisan('equilibra:extrair', ['arquivos' => [$this->dir], '--todos' => true])
+                ->expectsOutputToContain('→ extrair (--todos)')
+                ->assertSuccessful();
+
+            expect($this->extractor->calls)->toHaveCount(4);
+        });
+
+        it('does not triage when --tipo is given', function () {
+            $this->artisan('equilibra:extrair', ['arquivos' => [$this->dir], '--tipo' => 'contrato'])->assertSuccessful();
+
+            expect($this->triage->calls)->toBe([])
+                ->and($this->extractor->calls)->toHaveCount(4);
+        });
+
+        it('saves the skipped files with the draft, not extracted', function () {
+            $tenant = Tenant::findOrFail($this->user->tenant_id);
+
+            $this->artisan('equilibra:extrair', ['arquivos' => [$this->dir], '--salvar' => true, '--tenant' => (string) $tenant->id])
+                ->expectsOutputToContain('2 documento(s) extraído(s) e 2 pulado(s) na triagem')
+                ->assertSuccessful();
+
+            $documents = ContractDocument::withoutGlobalScopes()->orderBy('id')->get();
+
+            expect($documents->pluck('extraction_status')->map->value->all())->toBe(['concluida', 'concluida', 'pulado_triagem', 'pulado_triagem'])
+                ->and($documents->pluck('contract_id')->unique())->toHaveCount(1)
+                ->and($documents[2]->triage_category)->toBe(TriageCategory::EngineeringProject);
+        });
+
+        it('estimates the cost without extracting: triage plus counted tokens', function () {
+            app()->instance(ExtractionTokenCounter::class, $counter = new FakeTokenCounter);
+
+            $this->artisan('equilibra:extrair', ['arquivos' => [$this->dir], '--estimar' => true])
+                ->expectsOutputToContain('Sem triagem: 4 arquivos')
+                ->expectsOutputToContain('Com triagem: 2 arquivos extraídos')
+                ->assertSuccessful();
+
+            expect($this->extractor->calls)->toBe([])
+                ->and($counter->calls)->toHaveCount(4)
+                ->and($counter->calls[1]->documentType)->toBe(DocumentType::Bdi);
+        });
     });
 });

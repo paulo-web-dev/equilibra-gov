@@ -34,6 +34,7 @@ Route::middleware(['auth:sanctum', 'tenant'])->name('api.')->group(function () {
     Route::get('/contract-documents', [ContractDocumentController::class, 'index'])->name('contract-documents.index');
     Route::post('/contract-documents', [ContractDocumentController::class, 'store'])->name('contract-documents.store');
     Route::get('/contract-documents/{contractDocument}', [ContractDocumentController::class, 'show'])->name('contract-documents.show');
+    Route::post('/contract-documents/{contractDocument}/extract', [ContractDocumentController::class, 'extract'])->name('contract-documents.extract');
     Route::get('/contract-documents/{contractDocument}/file', [ContractDocumentController::class, 'file'])->name('contract-documents.file');
 
     Route::get('/contracts/{contract}/fields', [ContractFieldController::class, 'index'])->name('contracts.fields.index');

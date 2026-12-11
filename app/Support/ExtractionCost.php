@@ -8,15 +8,45 @@ namespace App\Support;
  */
 final class ExtractionCost
 {
-    public static function estimate(int $input, int $output, int $cacheRead = 0, int $cacheWrite = 0): string
+    /** Full extraction; $batch = through the Message Batches API (discounted). */
+    public static function estimate(int $input, int $output, int $cacheRead = 0, int $cacheWrite = 0, bool $batch = false): string
     {
-        $price = config('equilibra.extraction.pricing');
-        $cost = '0';
+        $cost = self::sum(config('equilibra.extraction.pricing'), ['input' => $input, 'output' => $output, 'cache_read' => $cacheRead, 'cache_write' => $cacheWrite]);
 
-        foreach (['input' => $input, 'output' => $output, 'cache_read' => $cacheRead, 'cache_write' => $cacheWrite] as $kind => $tokens) {
-            $cost = bcadd($cost, bcdiv(bcmul((string) $tokens, (string) $price[$kind], 8), '1000000', 8), 8);
+        if ($batch) {
+            $cost = bcmul($cost, (string) config('equilibra.extraction.batch_discount'), 8);
         }
 
-        return bcadd($cost, '0', 4);
+        return self::round($cost, 4);
+    }
+
+    /** Triage with the small model (higher tier above the long-prompt threshold); 6 places: it costs fractions of a cent. */
+    public static function triage(int $input, int $output): string
+    {
+        $config = config('equilibra.triage');
+        $price = $input > $config['long_prompt_tokens'] ? $config['pricing_long'] : $config['pricing'];
+
+        return self::round(self::sum($price, ['input' => $input, 'output' => $output]), 6);
+    }
+
+    /** Half up (costs are never negative). */
+    private static function round(string $value, int $scale): string
+    {
+        return bcadd($value, '0.'.str_repeat('0', $scale).'5', $scale);
+    }
+
+    /**
+     * @param  array<string, string>  $price  US$ per million tokens, by kind
+     * @param  array<string, int>  $tokens
+     */
+    private static function sum(array $price, array $tokens): string
+    {
+        $cost = '0';
+
+        foreach ($tokens as $kind => $count) {
+            $cost = bcadd($cost, bcdiv(bcmul((string) $count, (string) $price[$kind], 8), '1000000', 8), 8);
+        }
+
+        return $cost;
     }
 }

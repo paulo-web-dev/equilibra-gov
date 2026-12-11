@@ -107,7 +107,7 @@ final class FieldCatalog
             new FieldDefinition('risk_matrix_clause', 'Matriz de risco', FieldType::Text,
                 'Resumo da matriz de riscos: quem assume o risco de alteração da carga tributária (ou da legislação) e outros riscos econômicos relevantes.'),
             new FieldDefinition('tax_risk_assigned_to_contractor', 'Risco tributário alocado à contratada', FieldType::Boolean,
-                'true se a matriz de riscos ou o contrato atribuir à contratada o risco de alteração de tributos; false se atribuir ao contratante ou disser que gera reequilíbrio. Vazio se o documento não tratar disso.'),
+                'true se o contrato, a minuta anexa ao edital ou a matriz de riscos tiver cláusula que atribua à contratada os tributos, encargos fiscais ou o risco de sua alteração (ex.: "correrão por conta da contratada todos os tributos", "o preço inclui todos os tributos e encargos", risco tributário alocado à contratada na matriz). Essa cláusula basta para true, mesmo que outra cláusula preveja revisão por alteração tributária: cite em reason o número de cada item ou cláusula (ex.: "itens 10.24 e 25.4 da minuta") e mencione a de revisão, se houver. false só se o risco tributário for atribuído expressamente ao contratante. Vazio se o documento não tratar de tributos.'),
         ];
 
         $byKey = [];

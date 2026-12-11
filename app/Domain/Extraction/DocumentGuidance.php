@@ -24,10 +24,10 @@ final class DocumentGuidance
     }
 
     /** User-turn text: the informed type's guidance, or every type's when the AI must identify it. */
-    public static function request(?DocumentType $informed): string
+    public static function request(?DocumentType $informed, bool $fromTriage = false): string
     {
         if ($informed !== null) {
-            return "Tipo informado no envio: {$informed->label()} ({$informed->value}).\n"
+            return ($fromTriage ? 'Tipo indicado pela triagem da 1ª página' : 'Tipo informado no envio').": {$informed->label()} ({$informed->value}).\n"
                 .self::for($informed)."\n"
                 .'Confirme o tipo em document_type; se o conteúdo for claramente de outro tipo, informe o tipo identificado e explique em document_type_reason. Depois, preencha todos os campos do catálogo.';
         }

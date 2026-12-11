@@ -29,8 +29,9 @@ final class DocumentIntake
     /**
      * @param  DocumentType|null  $type  null = identified by the AI
      * @param  bool  $queue  false when the caller extracts right away (CLI)
+     * @param  bool  $force  extract even if the triage says it has no contract data
      */
-    public function receive(UploadedFile $file, ?DocumentType $type, User $user, ?Contract $contract = null, bool $queue = true): ContractDocument
+    public function receive(UploadedFile $file, ?DocumentType $type, User $user, ?Contract $contract = null, bool $queue = true, bool $force = false): ContractDocument
     {
         $hash = hash_file('sha256', $file->getRealPath());
 
@@ -69,7 +70,7 @@ final class DocumentIntake
         }
 
         if ($queue && $status === ExtractionStatus::Pending) {
-            ExtractContractDocument::dispatch($tenantId, $document->id)->onQueue($this->queue);
+            ExtractContractDocument::dispatch($tenantId, $document->id, $force)->onQueue($this->queue);
         }
 
         return $document;
