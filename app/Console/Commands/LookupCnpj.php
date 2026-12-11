@@ -3,9 +3,12 @@
 namespace App\Console\Commands;
 
 use App\Domain\Enrichment\CompanyRegistry;
+use App\Domain\Enrichment\Data\RegimeDecision;
 use App\Domain\Enrichment\Exceptions\CompanyNotFound;
 use App\Domain\Enrichment\Exceptions\RegistryUnavailable;
 use App\Domain\Enrichment\RegimeFromRegistry;
+use App\Domain\Enrichment\RegimeResolver;
+use App\Enums\FieldSource;
 use App\Support\Cnpj;
 use Illuminate\Console\Command;
 
@@ -68,10 +71,17 @@ class LookupCnpj extends Command
         ]);
 
         $decision = RegimeFromRegistry::decide($company);
+        [$chosen, $alerts] = RegimeResolver::resolve($decision, $company, null, null); // no contract here: no BDI nor AI
 
-        $this->line($decision->regime === null
-            ? '<comment>Regime: fica para o usuário escolher</comment> — '.$decision->basis.'.'
-            : "<info>Regime preenchido: {$decision->regime->label()}</info> — {$decision->basis}.");
+        if ($chosen === null) {
+            $this->line('<comment>Regime: fica para o usuário escolher</comment> — '.$decision->basis.'.');
+        } elseif ($chosen->source === FieldSource::Registry) {
+            $this->line("<info>Regime preenchido: {$chosen->regime->label()}</info> — {$decision->basis}.");
+        } else {
+            $this->line("<comment>Regime pré-preenchido: {$chosen->regime->label()}</comment> ({$chosen->source->label()}, confiança {$chosen->confidence?->label()}) — {$chosen->detail}. Num contrato, o BDI tem prioridade sobre a ECF.");
+        }
+
+        $decision = new RegimeDecision($decision->regime, $decision->notSimples, $decision->basis, [...$decision->alerts, ...$alerts]);
 
         foreach ($decision->alerts as $alert) {
             $this->line("[{$alert->level->label()}] {$alert->message}");

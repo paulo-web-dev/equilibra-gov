@@ -17,7 +17,10 @@ use Illuminate\Support\Carbon;
  * @property int $tenant_id
  * @property int|null $contract_id
  * @property int|null $uploaded_by
- * @property DocumentType $type
+ * @property DocumentType|null $type informed by the user, or detected by the AI (type_source)
+ * @property string $type_source usuario | ia
+ * @property DocumentType|null $detected_type
+ * @property string|null $detected_type_reason
  * @property string $original_name
  * @property string $disk
  * @property string $path
@@ -41,6 +44,9 @@ class ContractDocument extends Model
         'contract_id',
         'uploaded_by',
         'type',
+        'type_source',
+        'detected_type',
+        'detected_type_reason',
         'original_name',
         'disk',
         'path',
@@ -61,6 +67,7 @@ class ContractDocument extends Model
     {
         return [
             'type' => DocumentType::class,
+            'detected_type' => DocumentType::class,
             'extraction_status' => ExtractionStatus::class,
             'size' => 'integer',
             'input_tokens' => 'integer',

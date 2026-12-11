@@ -31,7 +31,7 @@ class ContractDocumentRequest extends FormRequest
                     }
                 },
             ],
-            'type' => ['required', Rule::enum(DocumentType::class)],
+            'type' => ['nullable', Rule::enum(DocumentType::class)], // absent: the AI identifies it
             'contract_id' => ['nullable', 'integer', Rule::exists('contracts', 'id')->where('tenant_id', $tenantId)],
         ];
     }

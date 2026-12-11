@@ -2,7 +2,9 @@
 
 namespace App\Services\Contracts;
 
+use App\Domain\Extraction\Data\ExtractedValue;
 use App\Domain\Extraction\Data\ExtractionResult;
+use App\Domain\Extraction\FieldConsolidator;
 use App\Enums\ContractStatus;
 use App\Enums\ExtractionStatus;
 use App\Enums\FieldSource;
@@ -14,15 +16,21 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Turns an extraction result into a contract draft with one ExtractedField per
- * catalog field. When the document belongs to an existing draft, it only fills
- * fields that are still empty and unreviewed — it never overwrites what a
- * person already checked or what another document already answered.
+ * catalog field, each with the evidence of the document it came from.
+ *
+ * Several documents of the same draft are consolidated with FieldConsolidator
+ * (the document best suited to each field wins). A field reviewed or changed
+ * by a person is never touched. When the current value came from another
+ * source (Receita, IBGE, BDI, ECF), only the AI evidence is updated — the
+ * enrichment that runs next applies the priority between sources.
  */
 final class ExtractionRecorder
 {
     public function record(ContractDocument $document, ExtractionResult $result): Contract
     {
         return DB::transaction(function () use ($document, $result) {
+            $this->recordType($document, $result);
+
             $contract = $document->contract;
 
             if ($contract === null) {
@@ -35,42 +43,10 @@ final class ExtractionRecorder
                 $document->contract()->associate($contract);
             }
 
-            $existing = $contract->extractedFields()->get()->keyBy('field');
+            $existing = $contract->extractedFields()->with('document')->get()->keyBy('field');
 
             foreach ($result->values as $key => $extracted) {
-                $field = $existing->get($key);
-
-                $evidence = [
-                    'contract_document_id' => $document->id,
-                    'ai_value' => $extracted->value,
-                    'ai_raw_value' => $extracted->rawValue,
-                    'ai_confidence' => $extracted->confidence,
-                    'ai_excerpt' => $extracted->excerpt,
-                    'ai_page' => $extracted->page,
-                    'ai_reason' => $extracted->reason,
-                ];
-
-                $origin = ['source' => FieldSource::Ai, 'source_detail' => self::detail($document, $extracted->page)];
-
-                if ($field === null) {
-                    $field = ExtractedField::create(['contract_id' => $contract->id, 'field' => $key, 'value' => $extracted->value, ...$evidence, ...$origin]);
-                    $previous = null;
-                } elseif (! $field->isReviewed() && $field->value === null && $extracted->found()) {
-                    $previous = $field->value;
-                    $field->update(['value' => $extracted->value, ...$evidence, ...$origin]);
-                } else {
-                    continue;
-                }
-
-                if ($extracted->found()) {
-                    ExtractedFieldRevision::create([
-                        'extracted_field_id' => $field->id,
-                        'user_id' => null,
-                        'previous_value' => $previous,
-                        'new_value' => $extracted->value,
-                        ...$origin,
-                    ]);
-                }
+                $this->recordField($contract, $document, $key, $extracted, $existing->get($key));
             }
 
             $document->fill([
@@ -88,8 +64,88 @@ final class ExtractionRecorder
         });
     }
 
+    private function recordType(ContractDocument $document, ExtractionResult $result): void
+    {
+        $document->detected_type = $result->detectedType;
+        $document->detected_type_reason = $result->detectedTypeReason;
+
+        if ($document->type === null && $result->detectedType !== null) {
+            $document->type = $result->detectedType;
+            $document->type_source = 'ia';
+        }
+    }
+
+    private function recordField(Contract $contract, ContractDocument $document, string $key, ExtractedValue $extracted, ?ExtractedField $field): void
+    {
+        $evidence = [
+            'contract_document_id' => $document->id,
+            'ai_value' => $extracted->value,
+            'ai_raw_value' => $extracted->rawValue,
+            'ai_confidence' => $extracted->confidence,
+            'ai_excerpt' => $extracted->excerpt,
+            'ai_page' => $extracted->page,
+            'ai_reason' => $extracted->reason,
+        ];
+        $origin = ['source' => FieldSource::Ai, 'source_detail' => self::detail($document, $extracted->page), 'confidence' => $extracted->confidence];
+
+        if ($field === null) {
+            $field = ExtractedField::create(['contract_id' => $contract->id, 'field' => $key, 'value' => $extracted->value, ...$evidence, ...$origin]);
+            $this->revision($field, null, $extracted, $origin);
+
+            return;
+        }
+
+        if ($field->isReviewed() || $field->source === FieldSource::User) {
+            return;
+        }
+
+        $better = FieldConsolidator::prefers(
+            $key,
+            $extracted,
+            $document->type,
+            $field->ai_value !== null,
+            $field->document?->type,
+            $field->ai_confidence,
+        );
+
+        if (! $better) {
+            return;
+        }
+
+        if ($field->source !== FieldSource::Ai && $field->value !== null) {
+            $field->update($evidence); // another source holds the value; the enrichment decides
+
+            return;
+        }
+
+        $previous = $field->value;
+        $field->update(['value' => $extracted->value, ...$evidence, ...$origin]);
+
+        if ($previous !== $extracted->value) {
+            $this->revision($field, $previous, $extracted, $origin);
+        }
+    }
+
+    /** @param array<string, mixed> $origin */
+    private function revision(ExtractedField $field, ?string $previous, ExtractedValue $extracted, array $origin): void
+    {
+        if (! $extracted->found()) {
+            return;
+        }
+
+        ExtractedFieldRevision::create([
+            'extracted_field_id' => $field->id,
+            'user_id' => null,
+            'previous_value' => $previous,
+            'new_value' => $extracted->value,
+            ...$origin,
+        ]);
+    }
+
     private static function detail(ContractDocument $document, ?int $page): string
     {
-        return "Documento \"{$document->original_name}\" ({$document->type->label()})".($page === null ? '' : ", p. {$page}");
+        $type = $document->type?->label() ?? 'tipo não identificado';
+
+        return "Documento \"{$document->original_name}\" ({$type})".($page === null ? '' : ", p. {$page}");
     }
 }

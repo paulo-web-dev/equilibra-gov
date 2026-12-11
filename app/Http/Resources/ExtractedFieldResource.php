@@ -27,6 +27,8 @@ class ExtractedFieldResource extends JsonResource
             'source' => $this->source->value,
             'source_label' => $this->source->label(),
             'source_detail' => $this->source_detail,
+            'confidence' => $this->confidence?->value,
+            'confidence_label' => $this->confidence?->label(),
             'ai' => [
                 'value' => ExtractedField::present($definition, $this->ai_value),
                 'raw_value' => $this->ai_raw_value,
@@ -45,6 +47,7 @@ class ExtractedFieldResource extends JsonResource
                 'source' => $r->source->value,
                 'source_label' => $r->source->label(),
                 'source_detail' => $r->source_detail,
+                'confidence' => $r->confidence?->value,
                 'user_id' => $r->user_id,
                 'previous_value' => ExtractedField::present($definition, $r->previous_value),
                 'new_value' => ExtractedField::present($definition, $r->new_value),

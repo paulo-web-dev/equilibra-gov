@@ -10,8 +10,9 @@ use App\Enums\TaxRegime;
 
 /**
  * Reads the regime out of the Receita registry. Only the Simples Nacional
- * and MEI options are informed there; lucro presumido × lucro real is never
- * presumed — at most, the latest form declared in the ECF is shown as a hint.
+ * and MEI options are informed there; lucro presumido × lucro real comes from
+ * lower-priority sources (BDI, ECF, IA — see RegimeResolver), always subject
+ * to review.
  */
 final class RegimeFromRegistry
 {
@@ -38,38 +39,21 @@ final class RegimeFromRegistry
 
         if ($company->simplesOpted === false) {
             $message = "Segundo a {$company->source} (consulta em {$on}), a contratada não é optante do Simples Nacional nem MEI. "
-                .'A Receita não informa se a empresa é do lucro presumido ou do lucro real: escolha o regime.';
+                .'A Receita não informa se a empresa é do lucro presumido ou do lucro real: confirme o regime na conferência (quando possível, ele vem pré-preenchido pelo BDI do contrato ou pela ECF).';
 
             if ($company->simplesUntil !== null) {
                 $message .= ' Ela foi do Simples Nacional até '.self::br($company->simplesUntil).'.';
             }
 
-            $alerts[] = new RebalancingAlert('regime_choice_required', AlertLevel::Warning, $message.self::ecfHint($company));
+            $alerts[] = new RebalancingAlert('regime_choice_required', AlertLevel::Warning, $message);
 
             return new RegimeDecision(null, true, "não optante do Simples Nacional nem MEI, segundo a {$company->source} (consulta em {$on})", $alerts);
         }
 
         $alerts[] = new RebalancingAlert('simples_option_unknown', AlertLevel::Warning,
-            "A consulta à {$company->source} (em {$on}) não informou se a contratada é optante do Simples Nacional ou MEI: confirme o regime com a contratada.".self::ecfHint($company));
+            "A consulta à {$company->source} (em {$on}) não informou se a contratada é optante do Simples Nacional ou MEI: confirme o regime com a contratada.");
 
         return new RegimeDecision(null, false, "opção pelo Simples não informada pela {$company->source} (consulta em {$on})", $alerts);
-    }
-
-    /**
-     * The latest forma de tributação declared in the ECF — a hint for lucro
-     * presumido × real (and a sign the company was outside the Simples that
-     * year, since the Simples does not file the ECF), never a filled value:
-     * it is past data and the option can change every year.
-     */
-    private static function ecfHint(CompanyRegistration $company): string
-    {
-        if ($company->declaredTaxation === []) {
-            return '';
-        }
-
-        $latest = $company->declaredTaxation[array_key_last($company->declaredTaxation)];
-
-        return " Pista: na escrituração fiscal (ECF) do ano-calendário {$latest['year']}, a forma de tributação declarada foi {$latest['form']}; confirme se continua a mesma.";
     }
 
     /** Y-m-d → dd/mm/aaaa. */

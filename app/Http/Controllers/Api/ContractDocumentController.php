@@ -46,7 +46,7 @@ class ContractDocumentController extends Controller
 
         $document = $intake->receive(
             $request->file('file'),
-            DocumentType::from($request->input('type')),
+            $request->filled('type') ? DocumentType::from($request->input('type')) : null,
             $request->user(),
             $contract,
         );

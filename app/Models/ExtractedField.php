@@ -32,6 +32,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $value
  * @property FieldSource $source
  * @property string|null $source_detail
+ * @property Confidence|null $confidence
  * @property bool $corrected
  * @property Carbon|null $reviewed_at
  * @property int|null $reviewed_by
@@ -53,6 +54,7 @@ class ExtractedField extends Model
         'value',
         'source',
         'source_detail',
+        'confidence',
         'corrected',
         'reviewed_at',
         'reviewed_by',
@@ -63,6 +65,7 @@ class ExtractedField extends Model
         return [
             'ai_confidence' => Confidence::class,
             'source' => FieldSource::class,
+            'confidence' => Confidence::class,
             'ai_page' => 'integer',
             'corrected' => 'boolean',
             'reviewed_at' => 'datetime',

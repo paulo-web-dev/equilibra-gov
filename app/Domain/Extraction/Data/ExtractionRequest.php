@@ -9,6 +9,7 @@ final readonly class ExtractionRequest
     public function __construct(
         /** Raw bytes of the PDF (text or scanned). */
         public string $pdf,
-        public DocumentType $documentType,
+        /** Informed by the user; null = the AI identifies the type. */
+        public ?DocumentType $documentType = null,
     ) {}
 }

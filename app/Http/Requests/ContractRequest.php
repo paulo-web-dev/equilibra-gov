@@ -24,6 +24,8 @@ class ContractRequest extends FormRequest
 
     private const MONEY_FIELDS = ['total_value', 'monthly_value', 'balance_value'];
 
+    private const PERCENT_FIELDS = ['iss_rate', 'materials_share', 'labor_share', 'bdi_rate', 'pis_rate', 'cofins_rate', 'pis_cofins_rate', 'cprb_rate', 'irpj_csll_rate', 'profit_rate', 'overhead_rate'];
+
     private const PERCENT = '/^\d{1,3}(\.\d{1,4})?$/';
 
     public function authorize(): bool
@@ -33,7 +35,7 @@ class ContractRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        foreach ([...self::MONEY_FIELDS, 'iss_rate', 'materials_share', 'labor_share'] as $field) {
+        foreach ([...self::MONEY_FIELDS, ...self::PERCENT_FIELDS] as $field) {
             $value = $this->input($field);
 
             if (is_int($value) || is_float($value)) {
@@ -72,6 +74,14 @@ class ContractRequest extends FormRequest
             'state' => ['nullable', Rule::enum(BrazilianState::class)],
             'iss_rate' => ['nullable', 'regex:'.self::PERCENT, 'numeric', 'between:0,5'],
             'materials_share' => ['nullable', 'regex:'.self::PERCENT, 'numeric', 'between:0,100'],
+            'bdi_rate' => ['nullable', 'regex:'.self::PERCENT, 'numeric', 'between:0,100'],
+            'pis_rate' => ['nullable', 'regex:'.self::PERCENT, 'numeric', 'between:0,100'],
+            'cofins_rate' => ['nullable', 'regex:'.self::PERCENT, 'numeric', 'between:0,100'],
+            'pis_cofins_rate' => ['nullable', 'regex:'.self::PERCENT, 'numeric', 'between:0,100'],
+            'cprb_rate' => ['nullable', 'regex:'.self::PERCENT, 'numeric', 'between:0,100'],
+            'irpj_csll_rate' => ['nullable', 'regex:'.self::PERCENT, 'numeric', 'between:0,100'],
+            'profit_rate' => ['nullable', 'regex:'.self::PERCENT, 'numeric', 'between:0,100'],
+            'overhead_rate' => ['nullable', 'regex:'.self::PERCENT, 'numeric', 'between:0,100'],
             'labor_share' => ['nullable', 'regex:'.self::PERCENT, 'numeric', 'between:0,100'],
             'cct_weekly_hours' => ['nullable', 'numeric', 'gt:0', 'max:44'],
             'cct_monthly_divisor' => ['nullable', 'numeric', 'gt:0', 'max:400'],
@@ -95,6 +105,14 @@ class ContractRequest extends FormRequest
             'balance_value.regex' => $money,
             'iss_rate.regex' => $percent,
             'materials_share.regex' => $percent,
+            'bdi_rate.regex' => $percent,
+            'pis_rate.regex' => $percent,
+            'cofins_rate.regex' => $percent,
+            'pis_cofins_rate.regex' => $percent,
+            'cprb_rate.regex' => $percent,
+            'irpj_csll_rate.regex' => $percent,
+            'profit_rate.regex' => $percent,
+            'overhead_rate.regex' => $percent,
             'labor_share.regex' => $percent,
         ];
     }

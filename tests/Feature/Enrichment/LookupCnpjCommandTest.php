@@ -13,13 +13,21 @@ it('shows the registry data and fills MEI', function () {
         ->assertSuccessful();
 });
 
-it('leaves presumido × real to the user, with the ECF hint', function () {
+it('pre-fills presumido × real from the ECF, with low confidence', function () {
     BrasilApiFake::answer(BrasilApiFake::company());
 
     $this->artisan('equilibra:cnpj', ['cnpj' => '11222333000181'])
-        ->expectsOutputToContain('Regime: fica para o usuário escolher')
+        ->expectsOutputToContain('Regime pré-preenchido: Lucro real (Receita Federal — ECF (via BrasilAPI), confiança Baixa)')
         ->expectsOutputToContain('2023: LUCRO REAL; 2024: LUCRO REAL')
         ->expectsOutputToContain('[Atenção]')
+        ->assertSuccessful();
+});
+
+it('leaves the regime to the user when there is no ECF either', function () {
+    BrasilApiFake::answer(BrasilApiFake::company(['regime_tributario' => []]));
+
+    $this->artisan('equilibra:cnpj', ['cnpj' => '11222333000181'])
+        ->expectsOutputToContain('Regime: fica para o usuário escolher')
         ->assertSuccessful();
 });
 

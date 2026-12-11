@@ -56,7 +56,7 @@ describe('extraction', function () {
             ->and($document->input_tokens)->toBe(52000)
             ->and($contract->status)->toBe(ContractStatus::Draft)
             ->and($contract->number)->toBeNull()          // working values live in the fields until review
-            ->and($contract->extractedFields()->count())->toBe(25)
+            ->and($contract->extractedFields()->count())->toBe(33)
             ->and($this->extractor->calls)->toHaveCount(1);
 
         $this->getJson("/api/contract-documents/{$documentId}")
@@ -65,7 +65,7 @@ describe('extraction', function () {
 
         $this->getJson("/api/contracts/{$contract->id}/fields")
             ->assertOk()
-            ->assertJsonCount(25, 'data')
+            ->assertJsonCount(33, 'data')
             ->assertJsonPath('data.0.field', 'number')
             ->assertJsonPath('data.0.label', 'Número do contrato')
             ->assertJsonPath('data.0.value', '015/2024')
@@ -74,8 +74,8 @@ describe('extraction', function () {
             ->assertJsonPath('data.0.ai.page', 2)
             ->assertJsonPath('data.0.ai.document_id', $documentId)
             ->assertJsonPath('data.0.reviewed', false)
-            ->assertJsonPath('data.24.field', 'tax_risk_assigned_to_contractor')
-            ->assertJsonPath('data.24.value', false);   // boolean as JSON boolean
+            ->assertJsonPath('data.32.field', 'tax_risk_assigned_to_contractor')
+            ->assertJsonPath('data.32.value', false);   // boolean as JSON boolean
 
         $balance = collect($this->getJson("/api/contracts/{$contract->id}/fields")->json('data'))->firstWhere('field', 'balance_value');
         expect($balance['value'])->toBeNull()
@@ -99,7 +99,7 @@ describe('extraction', function () {
         expect(Contract::count())->toBe(0);
     });
 
-    it('fills only empty, unreviewed fields from a second document of the same draft', function () {
+    it('consolidates a second document: fills empty fields, keeps reviewed ones and the contract identity fields', function () {
         $contractId = ContractDocument::find(uploadContract())->contract_id;
         $this->patchJson("/api/contracts/{$contractId}/fields/iss_rate", ['value' => '3'])->assertOk();
 
@@ -198,7 +198,7 @@ describe('review', function () {
 
         $response = $this->postJson("/api/contracts/{$this->contractId}/review")->assertUnprocessable();
 
-        expect($response->json('pending_fields'))->toHaveCount(24)
+        expect($response->json('pending_fields'))->toHaveCount(32)
             ->and($response->json('message'))->toContain('ainda não conferidos');
     });
 

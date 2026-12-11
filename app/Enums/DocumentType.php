@@ -8,6 +8,7 @@ enum DocumentType: string
     case Contract = 'contrato';
     case Amendment = 'aditivo';
     case CostSheet = 'planilha_custos';
+    case Bdi = 'bdi';
     case Proposal = 'proposta';
     case Notice = 'edital';
     case Summary = 'extrato';
@@ -18,6 +19,7 @@ enum DocumentType: string
             self::Contract => 'Contrato',
             self::Amendment => 'Termo aditivo',
             self::CostSheet => 'Planilha de custos e formação de preços',
+            self::Bdi => 'Composição do BDI',
             self::Proposal => 'Proposta',
             self::Notice => 'Edital',
             self::Summary => 'Extrato',

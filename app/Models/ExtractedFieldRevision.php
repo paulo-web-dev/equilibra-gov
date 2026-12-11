@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Confidence;
 use App\Enums\FieldSource;
 use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
@@ -28,11 +29,11 @@ class ExtractedFieldRevision extends Model
 
     public const UPDATED_AT = null;
 
-    protected $fillable = ['extracted_field_id', 'user_id', 'previous_value', 'new_value', 'source', 'source_detail'];
+    protected $fillable = ['extracted_field_id', 'user_id', 'previous_value', 'new_value', 'source', 'source_detail', 'confidence'];
 
     protected function casts(): array
     {
-        return ['source' => FieldSource::class];
+        return ['source' => FieldSource::class, 'confidence' => Confidence::class];
     }
 
     /**

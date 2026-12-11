@@ -51,16 +51,15 @@ it('leaves lucro presumido × real to the user when outside the Simples, with an
         ->and(alertCodes($decision->alerts))->toBe(['regime_choice_required'])
         ->and($decision->alerts[0]->level)->toBe(AlertLevel::Warning)
         ->and($decision->alerts[0]->message)->toContain('não informa se a empresa é do lucro presumido ou do lucro real')
-        ->not->toContain('Pista');
+        ->and($decision->alerts[0]->message)->toContain('pré-preenchido pelo BDI do contrato ou pela ECF');
 });
 
-it('shows the latest ECF taxation as a hint, never as the value', function () {
+it('never takes presumido × real from the registry itself (the ECF is a separate, lower source)', function () {
     $decision = RegimeFromRegistry::decide(registration([
-        'declared_taxation' => [['year' => 2022, 'form' => 'LUCRO PRESUMIDO'], ['year' => 2024, 'form' => 'LUCRO REAL']],
+        'declared_taxation' => [['year' => 2024, 'form' => 'LUCRO REAL']],
     ]));
 
-    expect($decision->regime)->toBeNull()
-        ->and($decision->alerts[0]->message)->toContain('ano-calendário 2024, a forma de tributação declarada foi LUCRO REAL');
+    expect($decision->regime)->toBeNull();
 });
 
 it('mentions a past exclusion from the Simples', function () {
@@ -77,8 +76,7 @@ it('does not presume anything when the option is not informed', function () {
 
     expect($decision->regime)->toBeNull()
         ->and($decision->notSimples)->toBeFalse()
-        ->and(alertCodes($decision->alerts))->toBe(['simples_option_unknown'])
-        ->and($decision->alerts[0]->message)->toContain('LUCRO REAL');
+        ->and(alertCodes($decision->alerts))->toBe(['simples_option_unknown']);
 });
 
 it('warns about a CNPJ that is not active, whatever the regime', function () {

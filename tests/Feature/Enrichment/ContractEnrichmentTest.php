@@ -87,31 +87,26 @@ describe('CNPJ in the Receita (BrasilAPI)', function () {
             ->and(alertsOf($id))->not->toHaveKey('regime_changed_after_proposal');
     });
 
-    it('outside the Simples, keeps the regime read by the AI and asks the user to choose presumido × real', function () {
+    it('outside the Simples, asks the user to confirm presumido × real', function () {
         BrasilApiFake::answer(BrasilApiFake::company());
 
-        $id = extractDraft();
-
-        expect(field($id, 'contractor_tax_regime')->value)->toBe('lucro_real')
-            ->and(field($id, 'contractor_tax_regime')->source->value)->toBe('ia')
-            ->and(alertsOf($id)['regime_choice_required'])
-            ->toContain('não informa se a empresa é do lucro presumido ou do lucro real')
-            ->toContain('ano-calendário 2024, a forma de tributação declarada foi LUCRO REAL');
+        expect(alertsOf(extractDraft())['regime_choice_required'])
+            ->toContain('não informa se a empresa é do lucro presumido ou do lucro real');
     });
 
-    it('outside the Simples and nothing read by the AI, leaves the regime empty', function () {
-        BrasilApiFake::answer(BrasilApiFake::company());
+    it('outside the Simples and with no other source, leaves the regime empty', function () {
+        BrasilApiFake::answer(BrasilApiFake::company(['regime_tributario' => []]));
 
-        $id = extractDraft(['contractor_tax_regime' => null]);
+        $id = extractDraft(['contractor_tax_regime' => null, 'pis_rate' => null, 'cofins_rate' => null]);
 
         expect(field($id, 'contractor_tax_regime')->value)->toBeNull()
             ->and(alertsOf($id))->toHaveKey('regime_choice_required');
     });
 
-    it('clears a Simples regime read by the AI when the Receita says otherwise', function () {
-        BrasilApiFake::answer(BrasilApiFake::company());
+    it('clears a Simples regime read by the AI when the Receita says otherwise and nothing else indicates one', function () {
+        BrasilApiFake::answer(BrasilApiFake::company(['regime_tributario' => []]));
 
-        $id = extractDraft(['contractor_tax_regime' => 'simples_nacional']);
+        $id = extractDraft(['contractor_tax_regime' => 'simples_nacional', 'pis_rate' => null, 'cofins_rate' => null]);
         $regime = field($id, 'contractor_tax_regime');
 
         expect($regime->value)->toBeNull()

@@ -26,7 +26,11 @@ final class DocumentIntake
         private readonly string $queue,
     ) {}
 
-    public function receive(UploadedFile $file, DocumentType $type, User $user, ?Contract $contract = null): ContractDocument
+    /**
+     * @param  DocumentType|null  $type  null = identified by the AI
+     * @param  bool  $queue  false when the caller extracts right away (CLI)
+     */
+    public function receive(UploadedFile $file, ?DocumentType $type, User $user, ?Contract $contract = null, bool $queue = true): ContractDocument
     {
         $hash = hash_file('sha256', $file->getRealPath());
 
@@ -48,6 +52,7 @@ final class DocumentIntake
                 'contract_id' => $contract?->id,
                 'uploaded_by' => $user->id,
                 'type' => $type,
+                'type_source' => $type === null ? 'ia' : 'usuario',
                 'original_name' => mb_substr($file->getClientOriginalName(), 0, 255),
                 'disk' => $this->disk,
                 'path' => $path,
@@ -63,7 +68,7 @@ final class DocumentIntake
             throw new BusinessRuleViolation('Este arquivo já foi enviado.');
         }
 
-        if ($status === ExtractionStatus::Pending) {
+        if ($queue && $status === ExtractionStatus::Pending) {
             ExtractContractDocument::dispatch($tenantId, $document->id)->onQueue($this->queue);
         }
 

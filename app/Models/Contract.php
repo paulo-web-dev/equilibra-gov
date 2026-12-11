@@ -49,6 +49,14 @@ use InvalidArgumentException;
  * @property string|null $state
  * @property string|null $iss_rate
  * @property string|null $materials_share
+ * @property string|null $bdi_rate
+ * @property string|null $pis_rate
+ * @property string|null $cofins_rate
+ * @property string|null $pis_cofins_rate
+ * @property string|null $cprb_rate
+ * @property string|null $irpj_csll_rate
+ * @property string|null $profit_rate
+ * @property string|null $overhead_rate
  * @property string|null $labor_share
  * @property string|null $cct_weekly_hours
  * @property string|null $cct_monthly_divisor
@@ -83,6 +91,14 @@ class Contract extends Model
         'city',
         'state',
         'iss_rate',
+        'bdi_rate',
+        'pis_rate',
+        'cofins_rate',
+        'pis_cofins_rate',
+        'cprb_rate',
+        'irpj_csll_rate',
+        'profit_rate',
+        'overhead_rate',
         'materials_share',
         'labor_share',
         'cct_weekly_hours',
@@ -111,6 +127,14 @@ class Contract extends Model
             'balance_value' => 'decimal:2',
             'proposal_date' => DateOnly::class,
             'iss_rate' => 'decimal:4',
+            'bdi_rate' => 'decimal:4',
+            'pis_rate' => 'decimal:4',
+            'cofins_rate' => 'decimal:4',
+            'pis_cofins_rate' => 'decimal:4',
+            'cprb_rate' => 'decimal:4',
+            'irpj_csll_rate' => 'decimal:4',
+            'profit_rate' => 'decimal:4',
+            'overhead_rate' => 'decimal:4',
             'materials_share' => 'decimal:4',
             'labor_share' => 'decimal:4',
             'cct_weekly_hours' => 'decimal:2',

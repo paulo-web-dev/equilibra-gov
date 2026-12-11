@@ -24,14 +24,14 @@ const PDF = "%PDF-1.4\n%fake\n%%EOF\n";
 /**
  * @param  list<array<string, mixed>>  $items
  */
-function apiAnswer(array $items, string $stopReason = 'end_turn'): Response
+function apiAnswer(array $items, string $stopReason = 'end_turn', string $type = 'contrato'): Response
 {
     return new Response(200, ['Content-Type' => 'application/json'], json_encode([
         'id' => 'msg_test',
         'type' => 'message',
         'role' => 'assistant',
         'model' => 'claude-sonnet-5-5',
-        'content' => [['type' => 'text', 'text' => json_encode(['fields' => $items])]],
+        'content' => [['type' => 'text', 'text' => json_encode(['document_type' => $type, 'document_type_reason' => 'Título: CONTRATO', 'fields' => $items])]],
         'stop_reason' => $stopReason,
         'stop_sequence' => null,
         'usage' => [
@@ -110,7 +110,7 @@ it('returns every catalog field, found or not, with evidence and usage', functio
         ['field' => 'balance_value', 'found' => false, 'value' => '', 'confidence' => 'baixa', 'excerpt' => '', 'page' => 0, 'reason' => 'O contrato não informa saldo.'],
     ])], $history)->extract(new ExtractionRequest(PDF, DocumentType::Contract));
 
-    expect($result->values)->toHaveCount(25)
+    expect($result->values)->toHaveCount(33)
         ->and(array_keys($result->values))->toBe(FieldCatalog::keys())
         ->and($result->get('number')->value)->toBe('015/2024')
         ->and($result->get('number')->confidence)->toBe(Confidence::High)
@@ -196,3 +196,49 @@ it('fails clearly on refusal, truncation, malformed JSON or a non-PDF', function
         extractorWith([], $h)->extract(new ExtractionRequest('GIF89a', DocumentType::Contract));
     }, 'não é um PDF'],
 ]);
+
+describe('document type', function () {
+    it('asks the AI to identify the type when none is informed, with every type guidance', function () {
+        $history = [];
+        $result = extractorWith([apiAnswer([item('bdi_rate', '24.50')], type: 'bdi')], $history)
+            ->extract(new ExtractionRequest(PDF));
+
+        $body = json_decode((string) $history[0]['request']->getBody(), true);
+        $text = $body['messages'][0]['content'][1]['text'];
+
+        expect($text)->toContain('O tipo do documento não foi informado')
+            ->toContain('- bdi: Composição do BDI')
+            ->toContain('- edital: Edital')
+            ->and($body['output_config']['format']['schema']['required'])->toBe(['document_type', 'document_type_reason', 'fields'])
+            ->and($body['output_config']['format']['schema']['properties']['document_type']['enum'])
+            ->toBe(['contrato', 'aditivo', 'planilha_custos', 'bdi', 'proposta', 'edital', 'extrato'])
+            ->and($result->detectedType)->toBe(DocumentType::Bdi)
+            ->and($result->detectedTypeReason)->toBe('Título: CONTRATO')
+            ->and($result->get('bdi_rate')->value)->toBe('24.5000');
+    });
+
+    it('adapts the request to the informed type, keeping the cached system prompt identical', function (DocumentType $type, string $expected) {
+        $history = [];
+        extractorWith([apiAnswer([])], $history)->extract(new ExtractionRequest(PDF, $type));
+
+        $body = json_decode((string) $history[0]['request']->getBody(), true);
+        $text = $body['messages'][0]['content'][1]['text'];
+
+        expect($text)->toStartWith("Tipo informado no envio: {$type->label()} ({$type->value}).")
+            ->toContain($expected)
+            ->not->toContain('O tipo do documento não foi informado')
+            ->and($body['system'][0]['text'])->toBe(ClaudeContractExtractor::systemPrompt());
+    })->with([
+        [DocumentType::Bdi, 'BDI total e cada parcela'],
+        [DocumentType::Amendment, 'use o número do CONTRATO aditado'],
+        [DocumentType::Notice, 'O valor estimado da licitação NÃO é o valor do contrato'],
+        [DocumentType::Proposal, 'data da proposta'],
+    ]);
+
+    it('ignores an unknown type in the answer', function () {
+        $history = [];
+        $result = extractorWith([apiAnswer([], type: 'contrato_social')], $history)->extract(new ExtractionRequest(PDF));
+
+        expect($result->detectedType)->toBeNull();
+    });
+});

@@ -2,8 +2,11 @@
 
 namespace App\Domain\Extraction\Data;
 
+use App\Enums\DocumentType;
+
 /**
- * Every field of the catalog, found or not, plus what the call cost.
+ * Every field of the catalog, found or not, the document type the AI
+ * identified, and what the call cost.
  */
 final readonly class ExtractionResult
 {
@@ -17,6 +20,9 @@ final readonly class ExtractionResult
         public int $outputTokens = 0,
         public int $cacheReadTokens = 0,
         public int $cacheCreationTokens = 0,
+        /** Type identified by the AI (may differ from the informed one). */
+        public ?DocumentType $detectedType = null,
+        public ?string $detectedTypeReason = null,
     ) {}
 
     public function get(string $key): ?ExtractedValue

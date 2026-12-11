@@ -33,14 +33,17 @@ final class ContractReview
         'total_value' => 'total_value', 'monthly_value' => 'monthly_value', 'balance_value' => 'balance_value',
         'signed_on' => 'signed_on', 'starts_on' => 'starts_on', 'ends_on' => 'ends_on',
         'proposal_date' => 'proposal_date', 'city' => 'city', 'state' => 'state', 'ibge_city_code' => 'ibge_city_code',
-        'iss_rate' => 'iss_rate', 'materials_share' => 'materials_share', 'labor_share' => 'labor_share',
+        'iss_rate' => 'iss_rate', 'bdi_rate' => 'bdi_rate', 'pis_rate' => 'pis_rate', 'cofins_rate' => 'cofins_rate', 'pis_cofins_rate' => 'pis_cofins_rate', 'cprb_rate' => 'cprb_rate', 'irpj_csll_rate' => 'irpj_csll_rate', 'profit_rate' => 'profit_rate', 'overhead_rate' => 'overhead_rate', 'materials_share' => 'materials_share', 'labor_share' => 'labor_share',
         'cct_weekly_hours' => 'cct_weekly_hours', 'cct_monthly_divisor' => 'cct_monthly_divisor',
         'adjustment_clause' => 'adjustment_clause', 'revision_clause' => 'revision_clause',
         'risk_matrix_clause' => 'risk_matrix_clause', 'tax_risk_assigned_to_contractor' => 'tax_risk_assigned_to_contractor',
     ];
 
     /** Fields whose change re-runs an enrichment step. */
-    private const ENRICHMENT_INPUTS = ['contractor_cnpj' => 'cnpj', 'city' => 'ibge', 'state' => 'ibge'];
+    private const ENRICHMENT_INPUTS = [
+        'contractor_cnpj' => 'cnpj', 'city' => 'ibge', 'state' => 'ibge',
+        'contractor_tax_regime' => 'regime', 'pis_rate' => 'regime', 'cofins_rate' => 'regime', 'pis_cofins_rate' => 'regime',
+    ];
 
     public function __construct(
         private readonly ContractAnalyzer $analyzer,
@@ -81,6 +84,7 @@ final class ContractReview
                 $field->value = $newValue;
                 $field->source = FieldSource::User;
                 $field->source_detail = "Alterado por {$user->name}";
+                $field->confidence = null;
             }
 
             $field->corrected = $field->source === FieldSource::User && $field->value !== $field->automaticValue();
