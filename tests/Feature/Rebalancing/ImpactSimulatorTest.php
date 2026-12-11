@@ -34,15 +34,15 @@ it('uses the parameters stored for the year and scenario', function (TaxScenario
         ->and($r->taxVariationPercent)->toBe($expected);
 })->with([
     [TaxScenario::Primary, '1.7562'],
-    [TaxScenario::Alternative, '1.7312'],
+    [TaxScenario::Alternative, '1.6838'],
 ]);
 
 it('follows a change in the table, not a hardcoded rate', function () {
-    TaxParameter::findEffective('2027-01-01', TaxScenario::Alternative)->update(['cbs_rate' => '11.2000']);
+    TaxParameter::findEffective('2027-01-01', TaxScenario::Alternative)->update(['cbs_rate' => '11.3000']);
 
     $r = app(ImpactSimulator::class)->simulate(simulatorInput(['scenario' => TaxScenario::Alternative]));
 
-    expect($r->taxVariationPercent)->toBe('1.6838');
+    expect($r->taxVariationPercent)->toBe('1.7312');
 });
 
 it('says which parameters are missing instead of guessing', function () {

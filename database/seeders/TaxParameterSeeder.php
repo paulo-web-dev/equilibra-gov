@@ -34,9 +34,9 @@ class TaxParameterSeeder extends Seeder
         TaxParameter::updateOrCreate(
             ['scenario' => TaxScenario::Alternative, 'valid_from' => '2027-01-01'],
             [
-                'description' => '2027 — valores do TCU (Acórdão 3.290/2026-TCU-Plenário): CBS 11,3% + IBS 0,1%; redutor 44,2%',
+                'description' => '2027 — valores do TCU (Acórdão 3.290/2026-TCU-Plenário): CBS 11,2% + IBS 0,1% (11,3% de referência); redutor 44,2%',
                 'valid_until' => '2027-12-31',
-                'cbs_rate' => '11.3000',
+                'cbs_rate' => '11.2000',
                 'ibs_rate' => '0.1000',
                 'government_purchase_reducer' => '44.2000',
                 'iss_icms_factor' => '100.0000',

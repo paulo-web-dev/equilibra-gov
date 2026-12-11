@@ -75,6 +75,9 @@ O Composer global (2.2.3) é antigo; prefira um `composer.phar` atual rodando co
 - Bypass só explícito e para tarefa de plataforma: `Model::withoutGlobalScope(TenantScope::class)`. Nunca usar `DB::table()` em tabela de negócio.
 - `User` **não** tem escopo global (a autenticação precisa achá-lo antes de saber o tenant). Em código de tenant, listar usuários via `$tenant->users()`.
 - Guardrails automáticos: `TenancyGuardrailsTest` falha se surgir tabela sem `tenant_id` fora da lista de exceções; `ArchTest` falha se um model em `App\Models` não usar `BelongsToTenant` (exceções: `Tenant`, `User`, `TaxParameter`, `MunicipalParameter`). Adicionar exceção é decisão de revisão, não de conveniência.
+- Exceções aprovadas (dado global de referência, sem `tenant_id`, sem escopo de tenant):
+  - `parametros_tributarios` (`TaxParameter`): alíquotas e redutores por vigência e cenário, iguais para todos;
+  - `parametros_municipais` (`MunicipalParameter`): regras do município por código IBGE (base do ISS com/sem IBS/CBS). A regra é do município, não do órgão que analisa o contrato; vários tenants do mesmo município leem a mesma linha. Aprovada em revisão em 11/12/2026.
 
 ## Parâmetros tributários
 
@@ -85,7 +88,7 @@ O Composer global (2.2.3) é antigo; prefira um `composer.phar` atual rodando co
 - Todo resultado de cálculo deve registrar o parâmetro usado (id, cenário, status normativo) e o relatório deve sinalizar valores não vigentes (`pendente_promulgacao`, `estimativa`).
 - Carga inicial (`TaxParameterSeeder`, idempotente):
   - **principal, 2027**: CBS 10,4% + IBS 0,1%; redutor 39,7% — PRS 76/2026, aprovado pelo Senado em 09/12/2026, pendente de promulgação;
-  - **alternativo, 2027**: valores do TCU (Acórdão 3.290/2026-TCU-Plenário) — CBS 11,3% + IBS 0,1%; redutor 44,2%.
+  - **alternativo, 2027**: valores do TCU (Acórdão 3.290/2026-TCU-Plenário) — CBS 11,2% + IBS 0,1% (11,3% de referência somada, como os 10,5% do Senado); redutor 44,2%.
 - No CLI, `senado` = `principal` e `tcu` = `alternativo` (apelidos válidos para os dados de 2027).
 - Parâmetros legais que não são IBS/CBS (PIS/Cofins atuais, margem de neutralidade, data de publicação da LC 214/2025, premissas do Acórdão 3.290/2026 — K e ICMS dos materiais —, etapas da jornada) ficam em `config/equilibra.php`, com a fonte.
 - Regras por município (base do ISS com/sem IBS/CBS) ficam em `parametros_municipais` (model `MunicipalParameter`, global, por código IBGE).
@@ -152,20 +155,24 @@ novo divisor = divisor da CCT × nova jornada ÷ jornada da CCT    220 → 210 �
 
 Combinação: `ΔL` entra no regime novo pela fórmula acima (recebe K, IBS/CBS e ISS); o resultado traz a variação tributária, a da jornada (no regime atual e no novo) e a combinada.
 
-### Divergências conhecidas (aguardando decisão)
+### Valores de referência
 
-Compilado (Acórdão 3.290/2026, Tabela B.1; R$ 1.000.000, ISS 5% com IBS/CBS na base, K 1,15, ICMS 18%) × motor com os parâmetros do seed. O motor **não** foi ajustado; os testes de referência divergentes ficam `skipped` com esperado × obtido, e os valores obtidos estão travados nos testes unitários.
+Compilado (Acórdão 3.290/2026, Tabela B.1; R$ 1.000.000, ISS 5% com IBS/CBS na base, K 1,15, ICMS 18%) × motor com os parâmetros do seed, em `tests/Feature/Rebalancing/ReferenceValuesTest.php` (tolerância 0,02 p.p.). Todos batem; nenhum teste pulado. Se surgir divergência, o motor **não** é ajustado para bater: o caso entra em `KNOWN_DIVERGENCES` (fica `skipped` com esperado × obtido) e é documentado aqui até a decisão.
 
-Causa única das divergências: o compilado usa **TCU = 11,3% somado (CBS + IBS)**; o seed tem CBS 11,3% + IBS 0,1% = 11,4%. Com 11,3% somado (`RebalancingFixtures::tcuCombined113()`), o motor reproduz toda a coluna TCU.
-
-| Caso | Esperado | Obtido (seed) | Com TCU 11,3% somado |
+| Caso | Esperado | Senado | TCU |
 |---|---|---|---|
-| Cumulativo 0%, TCU | +2,43% | +2,4790% | +2,4253% ✓ |
-| Cumulativo 10%, TCU | +1,6838% | +1,7312% | +1,6838% ✓ |
-| Não cumulativo 0%, TCU | −3,53% | −3,4772% | −3,5278% ✓ |
-| Não cumulativo 10%, TCU | −3,59% | −3,5453% | −3,5904% ✓ |
-| Virada do cumulativo, TCU, ISS com | 32,7% | 33,1519% | 32,7078% ✓ |
-| Virada do cumulativo, TCU, ISS sem | 28,7% | 29,1409% | 28,6962% ✓ |
+| Cumulativo, 0% materiais | +2,45% / +2,43% | +2,4504% | +2,4253% |
+| Cumulativo, 10% materiais | +1,76% / +1,6838% | +1,7562% | +1,6838% |
+| Cumulativo, 100% materiais | −4,49% / −4,99% | −4,4912% | −4,9897% |
+| Não cumulativo, 0% materiais | −3,50% / −3,53% | −3,5042% | −3,5278% |
+| Não cumulativo, 10% materiais | −3,52% / −3,59% | −3,5216% | −3,5904% |
+| Ponto de virada, ISS com | 35,3% / 32,7% | 35,3005% | 32,7078% |
+| Ponto de virada, ISS sem | 31,0% / 28,7% | 30,9986% | 28,6962% |
+| 6x1, etapa de 42h | +4,76% | +4,7619% | |
+| Limpeza (lucro real, 10% materiais, 75% mão de obra): só jornada | +3,57% | +3,5714% | |
+| Limpeza: combinado | −0,08% (−R$ 760) | −0,0754% (−R$ 753,56) | |
+
+Na limpeza, o motor adota a conta do regime novo (o custo extra de mão de obra recebe K, IBS/CBS e ISS, sem crédito). O −R$ 760 do compilado é a conta multiplicativa (1 + tributária) × (1 + jornada) − 1 = −R$ 759,80, uma aproximação que aplica à mão de obra o efeito dos créditos dos materiais; a memória de cálculo mostra esse valor só para comparação.
 
 ## Roadmap
 

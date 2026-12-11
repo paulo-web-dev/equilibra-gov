@@ -11,8 +11,8 @@ use App\Enums\TaxScenario;
 use Tests\Support\RebalancingFixtures as F;
 
 /*
-| Engine tests with explicit parameters (Senado = PRS 76/2026; TCU = seed,
-| CBS 11,3% + IBS 0,1%). Exact strings were computed by a separate bcmath
+| Engine tests with explicit parameters (Senado = PRS 76/2026, 10,5%; TCU =
+| Acórdão 3.290/2026, CBS 11,2% + IBS 0,1% = 11,3%). Exact strings were computed by a separate bcmath
 | script; floatAcordao() re-implements the method with floats as a
 | cross-check. Default case: Acórdão 3.290/2026, Tabela B.1 premises.
 */
@@ -62,11 +62,11 @@ describe('Acórdão 3.290/2026 method — typical cases (ISS 5% com IBS/CBS, K 1
             ->and($r->direction)->toBe(RebalancingDirection::ContractorRequest);
     });
 
-    it('lucro presumido (cumulativo), 10% de materiais, TCU (seed: 11,4%)', function () {
+    it('lucro presumido (cumulativo), 10% de materiais, TCU', function () {
         $r = F::calculator()->calculate(F::input(['scenario' => TaxScenario::Alternative]), F::tcu());
 
-        expect($r->taxAdjustedValue)->toBe('1017312.42')
-            ->and($r->taxVariationPercent)->toBe('1.7312');
+        expect($r->taxAdjustedValue)->toBe('1016837.61')
+            ->and($r->taxVariationPercent)->toBe('1.6838');
     });
 
     it('lucro real (não cumulativo), 10% de materiais, Senado', function () {
@@ -79,19 +79,19 @@ describe('Acórdão 3.290/2026 method — typical cases (ISS 5% com IBS/CBS, K 1
             ->and($r->direction)->toBe(RebalancingDirection::OfficialReduction);
     });
 
-    it('lucro real (não cumulativo), 10% de materiais, TCU (seed: 11,4%)', function () {
+    it('lucro real (não cumulativo), 10% de materiais, TCU', function () {
         $r = F::calculator()->calculate(
             F::input(['taxRegime' => TaxRegime::RealProfit, 'scenario' => TaxScenario::Alternative]),
             F::tcu(),
         );
 
-        expect($r->taxVariationPercent)->toBe('-3.5453');
+        expect($r->taxVariationPercent)->toBe('-3.5904');
     });
 
-    it('reproduces the TCU column of the compilado when TCU is 11,3% combined', function (TaxRegime $regime, string $materials, string $expected) {
+    it('reproduces the TCU column of the compilado', function (TaxRegime $regime, string $materials, string $expected) {
         $r = F::calculator()->calculate(
             F::input(['taxRegime' => $regime, 'materialsShare' => $materials, 'scenario' => TaxScenario::Alternative]),
-            F::tcuCombined113(),
+            F::tcu(),
         );
 
         expect($r->taxVariationPercent)->toBe($expected);
@@ -171,7 +171,7 @@ describe('formula', function () {
     });
 
     it('computes the cumulative break-even materials share', function (array $overrides, string $expected) {
-        $rates = ($overrides['scenario'] ?? null) === TaxScenario::Alternative ? F::tcuCombined113() : F::senado();
+        $rates = ($overrides['scenario'] ?? null) === TaxScenario::Alternative ? F::tcu() : F::senado();
         $r = F::calculator()->calculate(F::input($overrides), $rates);
 
         expect($r->materialsBreakEven)->toBe($expected);
@@ -181,8 +181,8 @@ describe('formula', function () {
     })->with([
         'Senado, ISS com' => [[], '35.3005'],
         'Senado, ISS sem' => [['issIncludesIbsCbs' => false], '30.9986'],
-        'TCU 11,3%, ISS com' => [['scenario' => TaxScenario::Alternative], '32.7078'],
-        'TCU 11,3%, ISS sem' => [['scenario' => TaxScenario::Alternative, 'issIncludesIbsCbs' => false], '28.6962'],
+        'TCU, ISS com' => [['scenario' => TaxScenario::Alternative], '32.7078'],
+        'TCU, ISS sem' => [['scenario' => TaxScenario::Alternative, 'issIncludesIbsCbs' => false], '28.6962'],
     ]);
 
     it('has no break-even when the variation never changes sign in 0–100%', function () {
@@ -401,6 +401,17 @@ describe('labor combination (6x1)', function () {
             ->and($r->direction)->toBe(RebalancingDirection::OfficialReduction);
     });
 
+    it('shows the multiplicative approximation in the memory, for comparison only', function () {
+        $r = F::calculator()->calculate(F::input(['taxRegime' => TaxRegime::RealProfit]), F::senado(), $this->workweek);
+        $memory = implode("\n", $r->memory);
+
+        // (1 + tributária) × (1 + jornada no regime atual) − 1, with exact values:
+        // 0,964783639… × 1,035714285… − 1 = −0,0760% (−R$ 759,80).
+        expect($memory)->toContain('conta multiplicativa')
+            ->toContain('−0,0760% (−R$ 759,80)')
+            ->and($r->variationAmount)->toBe('-753.56');
+    });
+
     it('equals the tax-only result without labor', function () {
         $r = F::calculator()->calculate(F::input(), F::senado());
 
@@ -433,9 +444,10 @@ describe('calculation memory', function () {
             ->toContain('ICMS')
             ->toContain('18,0000%')
             ->toContain('custos diretos')
-            ->toContain('11,4000%')
+            ->toContain('11,2000%')
+            ->toContain('11,3000%')
             ->toContain('44,2000%')
-            ->toContain('6,3612%')
+            ->toContain('6,3054%')
             ->toContain('crédito')
             ->toContain('ISS com IBS/CBS na base')
             ->toContain('art. 374, §1º')

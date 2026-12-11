@@ -21,11 +21,13 @@ use Database\Seeders\TaxParameterSeeder;
 
 const REFERENCE_TOLERANCE = 0.02;
 
-/** Divergent with the seeded TCU rate (CBS 11,3% + IBS 0,1% = 11,4%); the compilado uses 11,3% combined. */
-const KNOWN_DIVERGENCES = [
-    'cumulativo 0% TCU', 'cumulativo 10% TCU', 'não cumulativo 0% TCU', 'não cumulativo 10% TCU',
-    'virada do cumulativo TCU, ISS com', 'virada do cumulativo TCU, ISS sem',
-];
+/**
+ * Cases with a documented divergence awaiting decision (skipped, never tuned).
+ * Empty since the TCU seed was corrected to 11,3% combined (CBS 11,2% + IBS 0,1%).
+ *
+ * @var list<string>
+ */
+const KNOWN_DIVERGENCES = [];
 
 beforeEach(fn () => $this->seed(TaxParameterSeeder::class));
 

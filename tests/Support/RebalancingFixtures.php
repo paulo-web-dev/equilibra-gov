@@ -46,20 +46,10 @@ final class RebalancingFixtures
             'normativeStatus' => NormativeStatus::Estimate,
             'description' => '2027 — TCU',
             'legalSource' => 'Acórdão 3.290/2026-TCU-Plenário',
-            'cbsRate' => '11.3000',
+            'cbsRate' => '11.2000',
             'ibsRate' => '0.1000',
             'reducer' => '44.2000',
         ], $overrides));
-    }
-
-    /**
-     * TCU with 11,3% combined (CBS 11,2% + IBS 0,1%): the reading under which
-     * the compilado reproduces the TCU column. Not the seed — kept to show the
-     * divergence comes from the data, not from the formula.
-     */
-    public static function tcuCombined113(): TaxRates
-    {
-        return self::tcu(['cbsRate' => '11.2000', 'ibsRate' => '0.1000']);
     }
 
     public static function rates(array $values): TaxRates

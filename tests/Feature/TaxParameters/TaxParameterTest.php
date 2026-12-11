@@ -29,12 +29,14 @@ describe('initial seed', function () {
         $p = TaxParameter::findEffective('2027-06-15', TaxScenario::Alternative);
 
         expect($p)->not->toBeNull()
-            ->cbs_rate->toBe('11.3000')
+            ->cbs_rate->toBe('11.2000')
             ->ibs_rate->toBe('0.1000')
             ->government_purchase_reducer->toBe('44.2000')
             ->normative_status->toBe(NormativeStatus::Estimate)
             ->legal_source->toContain('Acórdão 3.290/2026-TCU-Plenário')
-            ->description->toContain('Acórdão 3.290/2026');
+            ->description->toContain('Acórdão 3.290/2026')
+            // 11,3% is the combined reference rate, like 10,5% in the Senado scenario.
+            ->and($p->combinedRate())->toBe('11.3000');
     });
 
     it('covers exactly calendar year 2027', function (string $date, bool $expected) {

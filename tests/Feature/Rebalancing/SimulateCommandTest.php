@@ -16,7 +16,7 @@ it('prints the result and the calculation memory for both scenarios by default',
         ->expectsOutputToContain('Cenário principal')
         ->expectsOutputToContain('Cenário alternativo')
         ->expectsOutputToContain('+1,7562%')
-        ->expectsOutputToContain('+1,7312%')
+        ->expectsOutputToContain('+1,6838%')
         ->expectsOutputToContain('Memória de cálculo')
         ->expectsOutputToContain('Pedido da contratada')
         ->expectsOutputToContain('Fazenda municipal')
@@ -31,7 +31,7 @@ it('accepts senado/tcu as scenario aliases', function (string $alias, string $ex
         ->assertSuccessful();
 })->with([
     ['senado', '−3,5216%'],
-    ['tcu', '−3,5453%'],
+    ['tcu', '−3,5904%'],
 ]);
 
 it('accepts the ISS base rule and the Acórdão premises as options', function () {

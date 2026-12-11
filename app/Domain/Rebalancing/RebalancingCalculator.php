@@ -305,6 +305,18 @@ final class RebalancingCalculator
                 Format::signedPercent($taxVariationPercent),
                 Format::signedPercent(Decimal::percent(Decimal::div($laborVariation, $V))),
             );
+
+            // (1 + τ)(1 + λ) − 1: applies the contract's tax factor — including the
+            // materials credit — to labor, which generates no credit. Comparison only.
+            $multiplicative = Decimal::sub(
+                Decimal::mul(Decimal::div($m['P1'], $V), Decimal::add('1', Decimal::div($laborIncrease, $V))),
+                '1',
+            );
+            $memory->step(
+                'Para comparação: a conta multiplicativa (1 + variação tributária) × (1 + jornada no regime atual) − 1 dá %s (%s). Não é a adotada: ela aplica à mão de obra o fator tributário do contrato inteiro, inclusive o efeito dos créditos dos materiais, que a mão de obra não gera.',
+                Format::signedPercent(Decimal::round(Decimal::percent($multiplicative), 4)),
+                Format::money(Decimal::round(Decimal::mul($multiplicative, $V), 2)),
+            );
         }
 
         $memory->section('Conclusão');
