@@ -17,6 +17,7 @@
             <a href="{{ route('contracts.index') }}" @class(['active' => request()->routeIs('contracts.*')])>Contratos</a>
             <a href="{{ route('documents.index') }}" @class(['active' => request()->routeIs('documents.index')])>Documentos</a>
             <a href="{{ route('documents.create') }}" @class(['active' => request()->routeIs('documents.create')])>Enviar documentos</a>
+            @if (auth()->user()->isAdmin())<a href="{{ route('admin.tax.index') }}" @class(['active' => request()->routeIs('admin.*')])>Admin</a>@endif
         </nav>
         <div class="who">
             <span>{{ auth()->user()->name }} · {{ auth()->user()->tenant->legal_name }}</span>

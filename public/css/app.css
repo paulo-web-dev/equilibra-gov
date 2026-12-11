@@ -61,6 +61,10 @@ code { font-size: .85em; background: #eef1f5; padding: 1px 4px; border-radius: 4
 .stat .label { font-size: .8rem; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); }
 .stat .value { font-size: 1.45rem; font-weight: 700; margin-top: 2px; }
 .stat .hint { font-size: .82rem; color: var(--muted); }
+.stat .unit { font-size: .8rem; font-weight: normal; color: var(--muted); }
+.stat .amount { font-size: 1.2rem; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.stat.reduce .amount { color: var(--ok); }
+.stat.await .amount { color: var(--warn); }
 .stat.reduce { border-top-color: var(--ok); }
 .stat.await { border-top-color: var(--warn); }
 .stat.none { border-top-color: #8796a8; }
@@ -122,9 +126,36 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #9cc3ea; border-c
 
 /* conferência */
 .review-field { border: 1px solid var(--line); border-radius: var(--radius); background: #fff; margin-bottom: 10px; scroll-margin-top: 16px; }
-.review-field.done { border-left: 4px solid var(--ok); }
-.review-field.todo { border-left: 4px solid var(--warn); }
-.review-field summary { list-style: none; cursor: pointer; padding: 10px 14px; display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(160px, 1.6fr) auto; gap: 12px; align-items: center; }
+/* cor por confiança (da origem atual do valor) */
+.review-field { border-left: 5px solid #9aa7b6; }
+.review-field.conf-alta { border-left-color: #1f9d55; }
+.review-field.conf-media { border-left-color: #e0a800; }
+.review-field.conf-baixa { border-left-color: #d64541; }
+.review-field.conf-alta summary { background: #f1faf5; }
+.review-field.conf-media summary { background: #fffaeb; }
+.review-field.conf-baixa summary { background: #fdf1f0; }
+.review-field.current { box-shadow: 0 0 0 2px var(--accent); }
+.legend { display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; }
+.dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; background: #9aa7b6; }
+.dot.alta { background: #1f9d55; }
+.dot.media { background: #e0a800; }
+.dot.baixa { background: #d64541; }
+
+/* conferência lado a lado */
+.review-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 16px; }
+.review-layout.no-viewer { grid-template-columns: minmax(0, 1fr); }
+.viewer { position: sticky; top: 8px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 10px; display: flex; flex-direction: column; height: calc(100vh - 16px); }
+.viewer-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.viewer-toolbar select { width: auto; max-width: 100%; flex: 1; min-width: 160px; }
+.viewer-status { margin: 6px 0; min-height: 1.4em; }
+.viewer-scroll { flex: 1; overflow: auto; background: #e9edf2; border-radius: 6px; padding: 8px; }
+.pdf-page { position: relative; margin: 0 auto; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+.pdf-page canvas { display: block; }
+.textLayer { position: absolute; text-align: initial; inset: 0; overflow: clip; opacity: 1; line-height: 1; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 0; }
+.textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; }
+.textLayer span.markedContent { top: 0; height: 0; }
+.textLayer .evidence-mark { background: rgba(255, 196, 0, .45); border-radius: 2px; box-shadow: 0 0 0 1px rgba(214, 140, 0, .6); }
+.review-fields { min-width: 0; }.review-field summary { list-style: none; cursor: pointer; padding: 10px 14px; display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(160px, 1.6fr) auto; gap: 12px; align-items: center; }
 .review-field summary::-webkit-details-marker { display: none; }
 .review-field .name { font-weight: 600; }
 .review-field .value { font-variant-numeric: tabular-nums; }
@@ -149,6 +180,11 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #9cc3ea; border-c
 .pagination { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
 .pagination a, .pagination span { padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font-size: .88rem; }
 .pagination .current { background: var(--brand-2); color: #fff; border-color: var(--brand-2); }
+
+@media (max-width: 1000px) {
+    .review-layout { grid-template-columns: minmax(0, 1fr); }
+    .viewer { position: static; height: 70vh; }
+}
 
 @media (max-width: 760px) {
     .two { grid-template-columns: 1fr; }

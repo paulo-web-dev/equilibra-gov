@@ -77,11 +77,12 @@ O Composer global (2.2.3) é antigo; prefira um `composer.phar` atual rodando co
   - Jobs, comandos e seeders: `app(TenantContext::class)->runAs($tenant, fn () => ...)`.
 - Bypass só explícito e para tarefa de plataforma: `Model::withoutGlobalScope(TenantScope::class)`. Nunca usar `DB::table()` em tabela de negócio.
 - `User` **não** tem escopo global (a autenticação precisa achá-lo antes de saber o tenant). Em código de tenant, listar usuários via `$tenant->users()`.
-- Guardrails automáticos: `TenancyGuardrailsTest` falha se surgir tabela sem `tenant_id` fora da lista de exceções; `ArchTest` falha se um model em `App\Models` não usar `BelongsToTenant` (exceções: `Tenant`, `User`, `TaxParameter`, `MunicipalParameter`, `Municipality`). Adicionar exceção é decisão de revisão, não de conveniência.
+- Guardrails automáticos: `TenancyGuardrailsTest` falha se surgir tabela sem `tenant_id` fora da lista de exceções; `ArchTest` falha se um model em `App\Models` não usar `BelongsToTenant` (exceções: `Tenant`, `User`, `TaxParameter`, `MunicipalParameter`, `Municipality`, `ParameterRevision`). Adicionar exceção é decisão de revisão, não de conveniência.
 - Exceções aprovadas (dado global de referência, sem `tenant_id`, sem escopo de tenant):
   - `parametros_tributarios` (`TaxParameter`): alíquotas e redutores por vigência e cenário, iguais para todos;
   - `parametros_municipais` (`MunicipalParameter`): regras do município por código IBGE (base do ISS com/sem IBS/CBS). A regra é do município, não do órgão que analisa o contrato; vários tenants do mesmo município leem a mesma linha. Aprovada em revisão em 11/12/2026.
   - `municipalities` (`Municipality`): lista de municípios do IBGE (código, nome, UF), dado público de referência. Aprovada em revisão em 11/12/2026.
+  - `parameter_revisions` (`ParameterRevision`): histórico das duas tabelas globais acima (quem, quando, valor anterior e novo). Global como elas. **Confirmar em revisão.**
 
 ## Parâmetros tributários
 
@@ -241,7 +242,10 @@ Telas server-side em Blade, autenticação por **sessão** (guard `web`), sem bu
 - **Envio de vários arquivos** sem rascunho escolhido: abre um rascunho vazio antes, para que as extrações (que rodam depois, na fila) se consolidem nele; se todos forem recusados (duplicatas), o rascunho vazio é apagado. Um arquivo só segue o fluxo da API (o rascunho nasce na extração).
 - **Conferência**: valores exibidos e pré-preenchidos por `App\Support\FieldDisplay` (notação brasileira; o `FieldNormalizer` lê de volta). "Confirmar os de confiança alta" só confirma campos não revisados com confiança `alta` da origem atual.
 - **Relatório**: a página do contrato mostra o resumo e embute o HTML do próprio `reports.contract` (`/contratos/{id}/relatorio`; `?format=pdf` baixa o PDF) — um só template para tela e PDF.
-- **Testes**: `tests/Feature/Web` (sessão com `actingAs($user, 'web')`, extrator falso, fila síncrona).
+- **Conferência lado a lado**: PDF.js 4.10.38 (Apache-2.0) copiado do pacote npm `pdfjs-dist` para `public/vendor/pdfjs` (`pdf.min.mjs`, `pdf.worker.min.mjs`, `cmaps/`, `standard_fonts/`, `LICENSE`) — sem CDN e sem build; para atualizar, troque os arquivos pela nova versão do pacote. `public/js/review-viewer.js` (módulo ES) abre o documento da evidência (`data-document`, `data-page`, `data-excerpt` em cada campo), renderiza a página com camada de texto e destaca o trecho comparando texto compactado (sem acento, caixa e espaços; tenta o trecho inteiro e prefixos de 160/80/40/20 caracteres). PDF digitalizado (sem texto) só vai à página. Cor do campo pela confiança da origem atual: `conf-alta` verde, `conf-media` amarelo, `conf-baixa` vermelho, sem confiança (valor do usuário) cinza.
+- **Perfil admin** (`users.role`: `usuario` | `admin`, enum `UserRole`, nunca preenchível em massa; `php artisan equilibra:admin {email} [--remover]`): só ele edita `parametros_tributarios` e `parametros_municipais` (`/admin/...`, middleware `admin` → 403). Toda criação ou alteração passa por `App\Services\Admin\ParameterEditor`, que grava `parameter_revisions` (valores antes/depois já sem cast: percentual `"10.4000"`, data `Y-m-d`, enum pelo valor, booleano) e converte a recusa do model (faixa, vigência sobreposta) em mensagem. Alterar parâmetro não refaz análises: o aviso pede para refazer as dos contratos afetados. O admin pertence a um tenant como todo usuário, mas o perfil é de plataforma.
+- **Seed `DemoMoncoesSeeder`** (`php artisan db:seed --class=DemoMoncoesSeeder`, idempotente, fora do `DatabaseSeeder`): Prefeitura (59.854.927/0001-31) e Câmara (51.345.890/0001-04) de Monções-SP, IBGE 3531001; contrato 03/2026 da Câmara (limpeza por MEI, CNPJ 55.988.060/0001-56, R$ 2.000/mês — vigência e datas ilustrativas, razão social não gravada: vem do enriquecimento) e dois contratos fictícios da Prefeitura marcados "CONTRATO FICTÍCIO DE DEMONSTRAÇÃO" (lucro real com mão de obra; lucro presumido com 50% de materiais).
+- **Testes**: `tests/Feature/Web` (sessão com `actingAs($user, 'web')`, extrator falso, fila síncrona; admin em `AdminParametersTest`), `tests/Feature/Seeders/DemoMoncoesSeederTest.php`.
 
 ## Roadmap
 
@@ -251,4 +255,4 @@ Telas server-side em Blade, autenticação por **sessão** (guard `web`), sem bu
 4. **Minutas e prazos**: geração de minutas (aditivos, pedidos de reequilíbrio/repactuação) e controle de prazos.
 5. **Apps** (mobile/desktop) consumindo a mesma API.
 
-Interface web do módulo Órgão Público (Blade): entregue em 11/12/2026 — painel da carteira, envio, documentos, conferência e contrato com relatório.
+Interface web do módulo Órgão Público (Blade): entregue em 11/12/2026 — painel da carteira (cards com totais por grupo), envio, documentos, conferência lado a lado com o PDF, contrato com relatório e admin dos parâmetros globais.

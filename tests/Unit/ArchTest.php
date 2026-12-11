@@ -2,6 +2,7 @@
 
 use App\Models\Municipality;
 use App\Models\MunicipalParameter;
+use App\Models\ParameterRevision;
 use App\Models\TaxParameter;
 use App\Models\Tenant;
 use App\Models\User;
@@ -16,6 +17,7 @@ arch('business models are tenant-scoped')
         TaxParameter::class, // global normative data
         MunicipalParameter::class, // global per-municipality rules (IBGE code)
         Municipality::class,       // IBGE list of municipalities (reference data)
+        ParameterRevision::class,  // history of the global parameters
     ]);
 
 arch('no debugging leftovers')

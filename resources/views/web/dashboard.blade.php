@@ -27,14 +27,13 @@
     @foreach ($portfolio['groups'] as $group)
         <a class="stat {{ $style[$group['category']] }}" href="#grupo-{{ $group['category'] }}" style="color: inherit; text-decoration: none;">
             <div class="label">{{ $group['label'] }}</div>
-            <div class="value">{{ $group['count'] }}</div>
-            <div class="hint">
-                @if (in_array($group['category'], ['reduzir_de_oficio', 'aguardar_pedido'], true))
-                    {{ F::money($group['total_impact_amount'], true) }} sobre {{ F::money($group['total_base_value']) }} de saldo
-                @else
-                    {{ $group['description'] }}
-                @endif
-            </div>
+            <div class="value">{{ $group['count'] }} <small class="unit">{{ $group['count'] === 1 ? 'contrato' : 'contratos' }}</small></div>
+            @if (in_array($group['category'], ['reduzir_de_oficio', 'aguardar_pedido'], true))
+                <div class="amount" data-testid="soma-{{ $group['category'] }}">{{ F::money($group['total_impact_amount'], true) }}</div>
+                <div class="hint">{{ $group['category'] === 'reduzir_de_oficio' ? 'redução somada' : 'aumento somado' }} sobre {{ F::money($group['total_base_value']) }} de saldo</div>
+            @else
+                <div class="hint">{{ $group['category'] === 'sem_efeito' ? 'Nada a reequilibrar pela reforma tributária.' : 'O relatório diz o que falta.' }}</div>
+            @endif
         </a>
     @endforeach
 </div>

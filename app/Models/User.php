@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\UserRole;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -30,6 +31,10 @@ class User extends Authenticatable
      *
      * @var list<string>
      */
+    protected $attributes = [
+        'role' => 'usuario',
+    ];
+
     protected $fillable = [
         'name',
         'email',
@@ -52,7 +57,14 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'role' => UserRole::class,
         ];
+    }
+
+    /** Role is never mass assignable: set it with forceFill or "php artisan equilibra:admin". */
+    public function isAdmin(): bool
+    {
+        return $this->role === UserRole::Admin;
     }
 
     /**

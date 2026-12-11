@@ -7,6 +7,7 @@ use App\Enums\ContractCategory;
 use App\Enums\PublicBodySubtype;
 use App\Enums\TaxRegime;
 use App\Enums\TenantType;
+use App\Enums\UserRole;
 use App\Models\Contract;
 use App\Models\Supplier;
 use App\Models\Tenant;
@@ -36,6 +37,15 @@ class DatabaseSeeder extends Seeder
     private function seedDemoTenant(): void
     {
         $cityHall = $this->demoTenant('123456780001', PublicBodySubtype::CityHall, 'Prefeitura Municipal de Exemplo (demonstração)', 'demo@equilibra.gov.test');
+
+        // Admin profile (edits the global parameters), in the demo city hall.
+        User::firstOrNew(['email' => 'admin@equilibra.gov.test'])->forceFill([
+            'tenant_id' => $cityHall->id,
+            'name' => 'Administrador Demo',
+            'password' => Hash::make('password'),
+            'role' => UserRole::Admin,
+            'email_verified_at' => now(),
+        ])->save();
         app(TenantContext::class)->runAs($cityHall, fn () => $this->seedDemoContracts());
 
         $council = $this->demoTenant('987654320001', PublicBodySubtype::CityCouncil, 'Câmara Municipal de Exemplo (demonstração)', 'demo-camara@equilibra.gov.test');

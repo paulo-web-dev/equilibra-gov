@@ -264,3 +264,62 @@ describe('upload → review → analysis', function () {
         expect($document->refresh()->extraction_status)->toBe(ExtractionStatus::Completed);
     });
 });
+
+describe('side-by-side review and dashboard cards', function () {
+    it('opens the PDF (local PDF.js) beside the fields, with the evidence of each field and its confidence colour', function () {
+        signIn();
+        $this->post('/documentos', ['files' => [FakeContractExtractor::upload()]]);
+        $contract = Contract::sole();
+        $document = ContractDocument::sole();
+        $number = ExtractedField::where('field', 'number')->sole();
+        $number->update(['confidence' => 'media']);
+
+        $html = $this->get("/contratos/{$contract->id}/conferencia")->assertOk()
+            ->assertSee('id="pdf-viewer"', false)
+            ->assertSee(asset('vendor/pdfjs/pdf.min.mjs'), false)
+            ->assertSee(asset('vendor/pdfjs/pdf.worker.min.mjs'), false)
+            ->assertSee(asset('js/review-viewer.js'), false)
+            ->assertSee(route('documents.file', $document), false)
+            ->assertDontSee('cdn', false)
+            ->assertSee('confiança alta')
+            ->getContent();
+
+        // Each field carries its document, page and excerpt for the viewer.
+        expect($html)->toMatch('/id="campo-number"[^>]*class="[^"]*conf-media[^"]*"|class="[^"]*conf-media[^"]*"[^>]*\s*data-document="'.$document->id.'" data-page="'.$number->ai_page.'" data-excerpt="Trecho literal de number"/s')
+            ->and($html)->toContain('data-document="'.$document->id.'" data-page="'.$number->ai_page.'" data-excerpt="Trecho literal de number"')
+            ->and(substr_count($html, 'conf-alta'))->toBeGreaterThan(0);
+    });
+
+    it('ships PDF.js locally, with its license', function () {
+        foreach (['pdf.min.mjs', 'pdf.worker.min.mjs', 'LICENSE', 'cmaps/UniJIS-UCS2-H.bcmap', 'standard_fonts/FoxitSerif.pfb'] as $file) {
+            expect(public_path("vendor/pdfjs/{$file}"))->toBeFile();
+        }
+        expect(file_get_contents(public_path('vendor/pdfjs/LICENSE')))->toContain('Apache License')
+            ->and(file_get_contents(public_path('js/review-viewer.js')))->not->toContain('http');
+    });
+
+    it('shows the review without the viewer while nothing was extracted', function () {
+        signIn();
+        $draft = app(TenantContext::class)->runAs($this->tenant, function () {
+            $contract = new Contract;
+            $contract->status = ContractStatus::Draft;
+            $contract->save();
+
+            return $contract;
+        });
+
+        $this->get("/contratos/{$draft->id}/conferencia")->assertOk()
+            ->assertDontSee('id="pdf-viewer"', false)
+            ->assertSee('Nenhum campo extraído ainda');
+    });
+
+    it('puts the totals of each group at the top of the dashboard', function () {
+        webAnalyzedContract($this->tenant, '015/2024');
+        webAnalyzedContract($this->tenant, '016/2024');
+        signIn();
+
+        $this->get('/')->assertOk()
+            ->assertSeeInOrder(['Reduzir de ofício', '2 <small class="unit">contratos</small>', 'data-testid="soma-reduzir_de_oficio">−R$ 70.432,72', 'redução somada sobre R$ 1.999.999,92 de saldo'], false)
+            ->assertSeeInOrder(['Aguardar pedido', '0 <small class="unit">contratos</small>', 'data-testid="soma-aguardar_pedido">R$ 0,00'], false);
+    });
+});

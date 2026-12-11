@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Web\Admin\MunicipalParameterController;
+use App\Http\Controllers\Web\Admin\TaxParameterController;
 use App\Http\Controllers\Web\AuthController;
 use App\Http\Controllers\Web\ContractController;
 use App\Http\Controllers\Web\DashboardController;
@@ -40,4 +42,19 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::post('/documentos', [DocumentController::class, 'store'])->name('documents.store');
     Route::post('/documentos/{contractDocument}/extrair', [DocumentController::class, 'extract'])->name('documents.extract');
     Route::get('/documentos/{contractDocument}/arquivo', [DocumentController::class, 'file'])->name('documents.file');
+});
+
+// Global parameters: admin profile only (403 for everyone else).
+Route::middleware(['auth', 'tenant', 'admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/parametros-tributarios', [TaxParameterController::class, 'index'])->name('tax.index');
+    Route::get('/parametros-tributarios/novo', [TaxParameterController::class, 'create'])->name('tax.create');
+    Route::post('/parametros-tributarios', [TaxParameterController::class, 'store'])->name('tax.store');
+    Route::get('/parametros-tributarios/{taxParameter}', [TaxParameterController::class, 'edit'])->name('tax.edit');
+    Route::put('/parametros-tributarios/{taxParameter}', [TaxParameterController::class, 'update'])->name('tax.update');
+
+    Route::get('/parametros-municipais', [MunicipalParameterController::class, 'index'])->name('municipal.index');
+    Route::get('/parametros-municipais/novo', [MunicipalParameterController::class, 'create'])->name('municipal.create');
+    Route::post('/parametros-municipais', [MunicipalParameterController::class, 'store'])->name('municipal.store');
+    Route::get('/parametros-municipais/{municipalParameter}', [MunicipalParameterController::class, 'edit'])->name('municipal.edit');
+    Route::put('/parametros-municipais/{municipalParameter}', [MunicipalParameterController::class, 'update'])->name('municipal.update');
 });

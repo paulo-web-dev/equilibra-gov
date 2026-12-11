@@ -36,13 +36,16 @@ php artisan serve          # http://127.0.0.1:8000
 php artisan queue:work     # extração por IA dos documentos enviados
 ```
 
-Entre com `demo@equilibra.gov.test` / `password` (Prefeitura de demonstração) ou `demo-camara@equilibra.gov.test` / `password` (Câmara). Telas:
+Entre com `demo@equilibra.gov.test` / `password` (Prefeitura de demonstração), `demo-camara@equilibra.gov.test` / `password` (Câmara) ou `admin@equilibra.gov.test` / `password` (perfil administrador). Telas:
 
 - **Painel** (`/`): carteira do órgão em 4 grupos (reduzir de ofício, aguardar pedido, sem efeito, faltam dados), ordenada pelo impacto em R$, e a carteira em PDF.
 - **Enviar documentos** (`/documentos/enviar`): um ou vários PDFs; os enviados juntos formam um único rascunho (ou se juntam a um rascunho escolhido).
 - **Documentos** (`/documentos`): situação da triagem e da extração, custo, "extrair mesmo assim" para os pulados; a página se atualiza sozinha enquanto há extração em andamento.
-- **Conferência** (`/contratos/{id}/conferencia`): cada campo com o trecho, a página, a origem e a confiança; corrigir (notação brasileira), confirmar, "não consta", confirmar de uma vez os de confiança alta, refazer as consultas à Receita/IBGE e marcar como conferido (roda a análise).
+- **Conferência** (`/contratos/{id}/conferencia`): o PDF à esquerda (PDF.js local, em `public/vendor/pdfjs`) e os campos à direita; clicar num campo leva o PDF à página da evidência e destaca o trecho (quando o PDF tem texto). Cor por confiança: verde alta, amarelo média, vermelho baixa. Cada campo com o trecho, a página, a origem e a confiança; corrigir (notação brasileira), confirmar, "não consta", confirmar de uma vez os de confiança alta, refazer as consultas à Receita/IBGE e marcar como conferido (roda a análise).
+- **Admin** (`/admin/parametros-tributarios`, `/admin/parametros-municipais`, só perfil administrador): edição dos parâmetros globais, com histórico (quem, quando, valor anterior). Perfil: `php artisan equilibra:admin email@exemplo [--remover]`.
 - **Contrato** (`/contratos/{id}`): resumo, próximos passos com a natureza de cada data, documentos e o relatório completo, com o PDF.
+
+Demonstração com Monções-SP: `php artisan db:seed --class=DemoMoncoesSeeder` cria a Prefeitura e a Câmara de Monções (nome, CNPJ e código IBGE públicos) com 3 contratos conferidos e analisados; entre com `prefeitura@moncoes.demo.test` ou `camara@moncoes.demo.test`, senha `password`. O contrato 03/2026 da Câmara (limpeza, MEI, R$ 2.000/mês) tem vigência e datas **ilustrativas**; os dois da Prefeitura são fictícios e marcados como demonstração.
 
 Na fila, a extração vai pela Batch API (até 24 h). Para ver o resultado em minutos ao testar pela interface, use `EQUILIBRA_EXTRACTION_BATCH=false` no `.env`. O `composer dev` também roda `npm run dev` (Vite), que a interface não usa: o CSS é estático (`public/css/app.css`), sem etapa de build.
 

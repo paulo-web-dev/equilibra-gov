@@ -1,0 +1,153 @@
+<?php
+
+use App\Enums\UserRole;
+use App\Models\MunicipalParameter;
+use App\Models\ParameterRevision;
+use App\Models\TaxParameter;
+use App\Models\Tenant;
+use App\Models\User;
+use Database\Seeders\TaxParameterSeeder;
+use Illuminate\Support\Facades\DB;
+
+/*
+| Admin screens of the global parameters (parametros_tributarios and
+| parametros_municipais): admin profile only, every change in the history.
+*/
+
+beforeEach(function () {
+    $this->seed(TaxParameterSeeder::class);
+    DB::table('municipalities')->insert([
+        ['ibge_code' => '3531001', 'name' => 'Monções', 'state' => 'SP', 'search_name' => 'moncoes'],
+        ['ibge_code' => '3550308', 'name' => 'São Paulo', 'state' => 'SP', 'search_name' => 'sao paulo'],
+    ]);
+    $tenant = Tenant::factory()->create();
+    $this->admin = User::factory()->for($tenant)->create(['name' => 'Ana Admin']);
+    $this->admin->forceFill(['role' => UserRole::Admin])->save();
+    $this->user = User::factory()->for($tenant)->create();
+    $this->senado = TaxParameter::query()->where('scenario', 'principal')->orderBy('valid_from')->firstOrFail();
+});
+
+function taxPayload(TaxParameter $p, array $overrides = []): array
+{
+    return [
+        'scenario' => $p->scenario->value,
+        'description' => $p->description,
+        'valid_from' => $p->valid_from->toDateString(),
+        'valid_until' => $p->valid_until?->toDateString(),
+        'cbs_rate' => '10,4',
+        'ibs_rate' => '0,1',
+        'government_purchase_reducer' => '39,7',
+        'iss_icms_factor' => '100',
+        'normative_status' => $p->normative_status->value,
+        'legal_source' => $p->legal_source,
+        ...$overrides,
+    ];
+}
+
+it('is closed to the common profile (403) and to guests', function () {
+    $this->actingAs($this->user, 'web');
+
+    foreach (['/admin/parametros-tributarios', '/admin/parametros-tributarios/novo', "/admin/parametros-tributarios/{$this->senado->id}", '/admin/parametros-municipais', '/admin/parametros-municipais/novo'] as $url) {
+        $this->get($url)->assertForbidden();
+    }
+    $this->put("/admin/parametros-tributarios/{$this->senado->id}", taxPayload($this->senado, ['cbs_rate' => '20']))->assertForbidden();
+    expect($this->senado->refresh()->cbs_rate)->toBe('10.4000');
+
+    $this->get('/')->assertOk()->assertDontSee('>Admin<', false);
+
+    auth()->logout();
+    $this->get('/admin/parametros-tributarios')->assertRedirect('/entrar');
+});
+
+it('edits a tax parameter and records who, when and the previous value', function () {
+    $this->actingAs($this->admin, 'web');
+    $this->get('/')->assertSee('>Admin<', false);
+    $this->get('/admin/parametros-tributarios')->assertOk()->assertSee('Parâmetros tributários')->assertSee('10,40%');
+
+    $this->put("/admin/parametros-tributarios/{$this->senado->id}", taxPayload($this->senado, ['cbs_rate' => '10,5', 'normative_status' => 'vigente']))
+        ->assertRedirect("/admin/parametros-tributarios/{$this->senado->id}")
+        ->assertSessionHas('status');
+
+    expect($this->senado->refresh()->cbs_rate)->toBe('10.5000');
+    $revision = ParameterRevision::sole();
+    expect($revision->parameter_table)->toBe('parametros_tributarios')
+        ->and($revision->parameter_id)->toBe($this->senado->id)
+        ->and($revision->user_id)->toBe($this->admin->id)
+        ->and($revision->action)->toBe('alterado')
+        ->and($revision->changes)->toBe([
+            'cbs_rate' => ['from' => '10.4000', 'to' => '10.5000'],
+            'normative_status' => ['from' => 'pendente_promulgacao', 'to' => 'vigente'],
+        ]);
+
+    $this->get("/admin/parametros-tributarios/{$this->senado->id}")->assertOk()
+        ->assertSeeInOrder(['Histórico deste parâmetro', 'Ana Admin', 'alterado', 'CBS (%)', '10,4', '10,5']);
+
+    // Saving again without changes records nothing.
+    $this->put("/admin/parametros-tributarios/{$this->senado->id}", taxPayload($this->senado, ['cbs_rate' => '10,5', 'normative_status' => 'vigente']));
+    expect(ParameterRevision::count())->toBe(1);
+});
+
+it('refuses invalid values and overlapping validity, in Portuguese', function () {
+    $this->actingAs($this->admin, 'web');
+
+    $this->put("/admin/parametros-tributarios/{$this->senado->id}", taxPayload($this->senado, ['cbs_rate' => '120']))
+        ->assertSessionHasErrors('cbs_rate');
+    $this->put("/admin/parametros-tributarios/{$this->senado->id}", taxPayload($this->senado, ['cbs_rate' => 'dez']))
+        ->assertSessionHasErrors(['cbs_rate' => 'Informe um percentual entre 0 e 100, com até quatro casas decimais (ex.: 10,4).']);
+
+    // A second Senado parameter overlapping the existing one.
+    $this->post('/admin/parametros-tributarios', taxPayload($this->senado, ['description' => 'Sobreposto']))->assertSessionHasErrors('parameter');
+    expect(session('errors')->first('parameter'))->toContain('vigência sobreposta');
+
+    expect(ParameterRevision::count())->toBe(0)->and($this->senado->refresh()->cbs_rate)->toBe('10.4000');
+});
+
+it('creates a new validity and records the creation', function () {
+    $this->actingAs($this->admin, 'web');
+    // The seeded 2027 parameter ends on 31/12/2027: 2028 starts right after it.
+    [$from, $until] = ['2028-01-01', '2028-12-31'];
+
+    $this->post('/admin/parametros-tributarios', taxPayload($this->senado, ['valid_from' => $from, 'valid_until' => $until, 'description' => '2028 (estimativa)', 'cbs_rate' => '8,8', 'normative_status' => 'estimativa']))
+        ->assertSessionHasNoErrors()->assertRedirect();
+
+    $created = TaxParameter::query()->where('description', '2028 (estimativa)')->sole();
+    expect($created->cbs_rate)->toBe('8.8000')
+        ->and(ParameterRevision::query()->where('parameter_id', $created->id)->value('action'))->toBe('criado');
+});
+
+it('creates and edits the ISS rule of a municipality from the IBGE list', function () {
+    $this->actingAs($this->admin, 'web');
+
+    $this->post('/admin/parametros-municipais', ['ibge_city_code' => '3531001', 'iss_includes_ibs_cbs' => '0', 'iss_rule_confirmed' => '1', 'legal_source' => 'Ofício da Fazenda municipal'])
+        ->assertRedirect();
+    $rule = MunicipalParameter::sole();
+    expect($rule->city)->toBe('Monções')->and($rule->state)->toBe('SP')
+        ->and($rule->iss_includes_ibs_cbs)->toBeFalse()->and($rule->iss_rule_confirmed)->toBeTrue();
+
+    $this->put("/admin/parametros-municipais/{$rule->id}", ['ibge_city_code' => '3531001', 'iss_includes_ibs_cbs' => '1', 'iss_rule_confirmed' => '0', 'legal_source' => 'Ofício da Fazenda municipal'])
+        ->assertRedirect();
+
+    expect(ParameterRevision::query()->orderBy('id')->pluck('action')->all())->toBe(['criado', 'alterado'])
+        ->and(ParameterRevision::query()->latest('id')->first()->changes)->toBe([
+            'iss_includes_ibs_cbs' => ['from' => false, 'to' => true],
+            'iss_rule_confirmed' => ['from' => true, 'to' => false],
+        ]);
+
+    $this->get("/admin/parametros-municipais/{$rule->id}")->assertOk()->assertSee('Monções/SP')->assertSee('ISS com IBS/CBS na base');
+    $this->get('/admin/parametros-municipais')->assertOk()->assertSee('Com IBS/CBS na base');
+
+    $this->post('/admin/parametros-municipais', ['ibge_city_code' => '3531001', 'iss_includes_ibs_cbs' => '1'])
+        ->assertSessionHasErrors(['ibge_city_code' => 'Já existe regra para este município.']);
+    $this->post('/admin/parametros-municipais', ['ibge_city_code' => '9999999', 'iss_includes_ibs_cbs' => '1'])
+        ->assertSessionHasErrors(['ibge_city_code' => 'Código IBGE não encontrado na lista de municípios.']);
+});
+
+it('grants and removes the admin profile from the terminal', function () {
+    $this->artisan('equilibra:admin', ['email' => $this->user->email])->assertSuccessful();
+    expect($this->user->refresh()->isAdmin())->toBeTrue();
+
+    $this->artisan('equilibra:admin', ['email' => $this->user->email, '--remover' => true])->assertSuccessful();
+    expect($this->user->refresh()->isAdmin())->toBeFalse();
+
+    $this->artisan('equilibra:admin', ['email' => 'ninguem@teste.test'])->assertFailed();
+});

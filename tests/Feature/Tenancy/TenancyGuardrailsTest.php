@@ -17,6 +17,7 @@ const TABLES_WITHOUT_TENANT = [
     // Per-municipality ISS rules (IBGE code): the same for every tenant of the municipality
     'parametros_municipais',
     'municipalities',     // IBGE list of municipalities (global reference)
+    'parameter_revisions', // history of the two global parameter tables above
 ];
 
 it('requires tenant_id on every business table', function () {

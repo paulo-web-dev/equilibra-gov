@@ -47,9 +47,37 @@
     @endforeach
 @endif
 
+@php $viewable = $documents->filter(fn ($d) => $d->extraction_status === S::Completed)->values(); @endphp
+<div @class(['review-layout', 'no-viewer' => $viewable->isEmpty()])>
+@if ($viewable->isNotEmpty())
+<section class="viewer" id="pdf-viewer" aria-label="Documento"
+    data-pdfjs="{{ asset('vendor/pdfjs/pdf.min.mjs') }}"
+    data-worker="{{ asset('vendor/pdfjs/pdf.worker.min.mjs') }}"
+    data-cmaps="{{ asset('vendor/pdfjs/cmaps') }}/"
+    data-fonts="{{ asset('vendor/pdfjs/standard_fonts') }}/">
+    <div class="viewer-toolbar">
+        <select id="pdf-doc" aria-label="Documento">
+            @foreach ($viewable as $document)
+                <option value="{{ $document->id }}" data-url="{{ route('documents.file', $document) }}">{{ $document->original_name }}{{ $document->type ? ' — '.$document->type->label() : '' }}</option>
+            @endforeach
+        </select>
+        <span class="inline">
+            <button class="btn small secondary" type="button" id="pdf-prev" aria-label="Página anterior">‹</button>
+            <span id="pdf-page-label">—</span>
+            <button class="btn small secondary" type="button" id="pdf-next" aria-label="Próxima página">›</button>
+            <button class="btn small secondary" type="button" id="pdf-zoom-out" aria-label="Diminuir">−</button>
+            <button class="btn small secondary" type="button" id="pdf-zoom-in" aria-label="Aumentar">+</button>
+        </span>
+    </div>
+    <p class="viewer-status muted" id="pdf-status" role="status">Clique num campo para ver a página da evidência.</p>
+    <div class="viewer-scroll" id="pdf-scroll"><div class="pdf-page" id="pdf-page"><canvas id="pdf-canvas"></canvas><div class="textLayer" id="pdf-text"></div></div></div>
+</section>
+@endif
+<section class="review-fields">
 @if ($fields->isEmpty())
-    <div class="card" style="margin-top: 16px;">Nenhum campo extraído ainda. Quando a extração terminar, os campos aparecem aqui.</div>
+    <div class="card">Nenhum campo extraído ainda. Quando a extração terminar, os campos aparecem aqui.</div>
 @else
+    <p class="legend muted"><span class="dot alta"></span> confiança alta <span class="dot media"></span> média <span class="dot baixa"></span> baixa <span class="dot none"></span> sem confiança (valor do usuário)</p>
     <div class="sticky-bar">
         <div class="inline">
             <strong>{{ $fields->count() - $pending }} de {{ $fields->count() }} campos conferidos</strong>
@@ -71,7 +99,8 @@
             $error = $errors->first('field.'.$field->field);
             $current = old('value') !== null && $error ? old('value') : FieldDisplay::input($definition, $field->value);
         @endphp
-        <details id="campo-{{ $field->field }}" @class(['review-field', 'done' => $reviewed, 'todo' => ! $reviewed]) @if (! $reviewed || $error) open @endif>
+        <details id="campo-{{ $field->field }}" @class(['review-field', 'conf-'.($field->confidence?->value ?? 'none'), 'done' => $reviewed]) @if (! $reviewed || $error) open @endif
+            data-document="{{ $field->contract_document_id }}" data-page="{{ $field->ai_page }}" data-excerpt="{{ $field->ai_excerpt }}" data-label="{{ $definition->label }}" data-source="{{ $field->source->label() }}">
             <summary>
                 <span class="name">{{ $definition->label }}</span>
                 <span class="value">{{ FieldDisplay::value($definition, $field->value) }}</span>
@@ -141,4 +170,7 @@
         </details>
     @endforeach
 @endif
+</section>
+</div>
+@if ($viewable->isNotEmpty())<script type="module" src="{{ asset('js/review-viewer.js') }}"></script>@endif
 @endsection
