@@ -38,6 +38,7 @@
     <button class="btn" type="submit">Salvar</button>
 </form>
 @if ($parameter->exists)
+    @include('web.admin.affected', ['affected' => $affected, 'action' => route('admin.municipal.rerun', $parameter)])
     <h2>Histórico desta regra</h2>
     @include('web.admin.history', ['revisions' => $revisions])
 @endif

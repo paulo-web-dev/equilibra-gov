@@ -60,6 +60,7 @@
     <button class="btn" type="submit">Salvar</button>
 </form>
 @if ($parameter->exists)
+    @include('web.admin.affected', ['affected' => $affected, 'action' => route('admin.tax.rerun', $parameter)])
     <h2>Histórico deste parâmetro</h2>
     @include('web.admin.history', ['revisions' => $revisions])
 @endif

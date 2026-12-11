@@ -1,11 +1,17 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Models\Analysis;
+use App\Models\Contract;
 use App\Models\MunicipalParameter;
 use App\Models\ParameterRevision;
+use App\Models\Supplier;
 use App\Models\TaxParameter;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Admin\AffectedAnalyses;
+use App\Services\Contracts\ContractAnalyzer;
+use App\Tenancy\TenantContext;
 use Database\Seeders\TaxParameterSeeder;
 use Illuminate\Support\Facades\DB;
 
@@ -150,4 +156,96 @@ it('grants and removes the admin profile from the terminal', function () {
     expect($this->user->refresh()->isAdmin())->toBeFalse();
 
     $this->artisan('equilibra:admin', ['email' => 'ninguem@teste.test'])->assertFailed();
+});
+
+describe('redo the affected analyses', function () {
+    beforeEach(function () {
+        // Two tenants, each with a reviewed contract analyzed with the seeded 2027 parameters.
+        $this->contracts = collect([Tenant::factory()->create(), Tenant::factory()->create()])->map(function (Tenant $tenant, int $i) {
+            return app(TenantContext::class)->runAs($tenant, function () use ($i) {
+                $supplier = Supplier::factory()->create(['tax_regime' => 'lucro_real']);
+                $contract = Contract::factory()->for($supplier)->create([
+                    'number' => "AF-{$i}/2026",
+                    'starts_on' => '2026-01-01',
+                    'ends_on' => '2027-12-31',
+                    'monthly_value' => '10000.00',
+                    'total_value' => '240000.00',
+                    'iss_rate' => '5.0000',
+                    'materials_share' => '10.0000',
+                    'ibge_city_code' => $i === 0 ? '3531001' : '3550308',
+                ]);
+                app(ContractAnalyzer::class)->run($contract);
+
+                return $contract;
+            });
+        });
+    });
+
+    it('lists the contracts, in every tenant, whose latest analysis used the tax parameter, and redoes them', function () {
+        $this->actingAs($this->admin, 'web');
+
+        $this->get("/admin/parametros-tributarios/{$this->senado->id}")->assertOk()
+            ->assertSeeInOrder(['Análises afetadas', '2 contratos conferidos', 'em 2 órgãos', 'Refazer análises afetadas']);
+
+        $runsBefore = Analysis::withoutGlobalScopes()->distinct()->count('run_uuid');
+        $this->post("/admin/parametros-tributarios/{$this->senado->id}/refazer-analises")
+            ->assertRedirect("/admin/parametros-tributarios/{$this->senado->id}")
+            ->assertSessionHas('status', 'Análises refeitas: 2 contrato(s).');
+
+        // Append-only: one new run per contract, in its own tenant, by the admin.
+        expect(Analysis::withoutGlobalScopes()->distinct()->count('run_uuid'))->toBe($runsBefore + 2)
+            ->and(Analysis::withoutGlobalScopes()->latest('id')->first()->created_by)->toBe($this->admin->id)
+            ->and(Analysis::withoutGlobalScopes()->whereIn('contract_id', $this->contracts->pluck('id'))->pluck('tenant_id')->unique()->sort()->values()->all())
+            ->toBe($this->contracts->pluck('tenant_id')->sort()->values()->all());
+    });
+
+    it('takes a new validity as affecting the contracts still in force when it starts', function () {
+        $affected = app(AffectedAnalyses::class);
+        $new = TaxParameter::query()->create([
+            ...$this->senado->only(['scenario', 'normative_status', 'legal_source', 'cbs_rate', 'ibs_rate', 'government_purchase_reducer', 'iss_icms_factor']),
+            'description' => '2028',
+            'valid_from' => '2028-01-01',
+            'valid_until' => '2028-12-31',
+        ]);
+
+        // Both end on 31/12/2027: the 2028 parameter changes nothing for them.
+        expect($affected->forTax($new))->toHaveCount(0);
+
+        Contract::withoutGlobalScopes()->whereKey($this->contracts[1]->id)->update(['ends_on' => '2028-06-30']);
+        expect($affected->forTax($new)->pluck('id')->all())->toBe([$this->contracts[1]->id]);
+
+        // The TCU 2027 parameter (other scenario) still covers both, through its own rows.
+        expect($affected->forTax(TaxParameter::query()->where('scenario', 'alternativo')->firstOrFail())->pluck('id')->sort()->values()->all())
+            ->toBe($this->contracts->pluck('id')->sort()->values()->all());
+    });
+
+    it('lists the contracts of the municipality of an ISS rule', function () {
+        $this->actingAs($this->admin, 'web');
+        $this->post('/admin/parametros-municipais', ['ibge_city_code' => '3531001', 'iss_includes_ibs_cbs' => '0', 'iss_rule_confirmed' => '1']);
+        $rule = MunicipalParameter::sole();
+
+        $this->get("/admin/parametros-municipais/{$rule->id}")->assertOk()->assertSee('1 contrato conferido');
+        $this->post("/admin/parametros-municipais/{$rule->id}/refazer-analises")
+            ->assertSessionHas('status', 'Análises refeitas: 1 contrato(s).');
+
+        // The new run of the Monções contract uses the rule just registered.
+        $latest = Analysis::withoutGlobalScopes()->where('contract_id', $this->contracts[0]->id)->latest('id')->first();
+        expect(json_encode($latest->inputs))->toContain('3531001');
+    });
+
+    it('is closed to the common profile', function () {
+        $this->actingAs($this->user, 'web');
+        $this->post("/admin/parametros-tributarios/{$this->senado->id}/refazer-analises")->assertForbidden();
+        expect(Analysis::withoutGlobalScopes()->distinct()->count('run_uuid'))->toBe(2);
+    });
+
+    it('says when there is nothing to redo', function () {
+        $this->actingAs($this->admin, 'web');
+        $this->post('/admin/parametros-municipais', ['ibge_city_code' => '3550308', 'iss_includes_ibs_cbs' => '1']);
+        $rule = MunicipalParameter::sole();
+        Contract::withoutGlobalScopes()->where('ibge_city_code', '3550308')->update(['ibge_city_code' => null]);
+
+        $this->get("/admin/parametros-municipais/{$rule->id}")->assertSee('Nenhum contrato conferido tem análise que dependa deste parâmetro.');
+        $this->post("/admin/parametros-municipais/{$rule->id}/refazer-analises")->assertSessionHas('status', 'Nenhuma análise a refazer.');
+    });
 });

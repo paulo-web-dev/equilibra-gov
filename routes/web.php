@@ -51,10 +51,12 @@ Route::middleware(['auth', 'tenant', 'admin'])->prefix('admin')->name('admin.')-
     Route::post('/parametros-tributarios', [TaxParameterController::class, 'store'])->name('tax.store');
     Route::get('/parametros-tributarios/{taxParameter}', [TaxParameterController::class, 'edit'])->name('tax.edit');
     Route::put('/parametros-tributarios/{taxParameter}', [TaxParameterController::class, 'update'])->name('tax.update');
+    Route::post('/parametros-tributarios/{taxParameter}/refazer-analises', [TaxParameterController::class, 'rerun'])->name('tax.rerun');
 
     Route::get('/parametros-municipais', [MunicipalParameterController::class, 'index'])->name('municipal.index');
     Route::get('/parametros-municipais/novo', [MunicipalParameterController::class, 'create'])->name('municipal.create');
     Route::post('/parametros-municipais', [MunicipalParameterController::class, 'store'])->name('municipal.store');
     Route::get('/parametros-municipais/{municipalParameter}', [MunicipalParameterController::class, 'edit'])->name('municipal.edit');
     Route::put('/parametros-municipais/{municipalParameter}', [MunicipalParameterController::class, 'update'])->name('municipal.update');
+    Route::post('/parametros-municipais/{municipalParameter}/refazer-analises', [MunicipalParameterController::class, 'rerun'])->name('municipal.rerun');
 });

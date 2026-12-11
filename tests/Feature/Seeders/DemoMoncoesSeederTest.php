@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ContractCategory;
 use App\Enums\ContractStatus;
 use App\Enums\TaxRegime;
 use App\Models\Analysis;
@@ -34,11 +35,24 @@ it('seeds the Prefeitura and the Câmara de Monções with three reviewed, analy
     // Câmara: MEI cleaning, R$ 2.000/month, the CNPJ given; no reform effect.
     app(TenantContext::class)->runAs($council, function () {
         $contract = Contract::where('number', '03/2026')->with('supplier')->sole();
+        // Values read from the signed contract (pages cited in the seeder).
         expect($contract->monthly_value)->toBe('2000.00')
+            ->and($contract->total_value)->toBe('24000.00')
+            ->and([$contract->signed_on->format('Y-m-d'), $contract->starts_on->format('Y-m-d'), $contract->ends_on->format('Y-m-d')])->toBe(['2026-01-16', '2026-01-16', '2027-01-15'])
+            ->and($contract->proposal_date)->toBeNull()
+            ->and($contract->object)->toStartWith('Prestação de serviços de limpeza, conservação e higienização nas dependências da Câmara Municipal')
+            ->and($contract->category)->toBe(ContractCategory::DedicatedLaborService)
+            ->and($contract->tax_risk_assigned_to_contractor)->toBeTrue()
             ->and($contract->supplier->cnpj)->toBe('55988060000156')
             ->and($contract->supplier->tax_regime)->toBe(TaxRegime::Mei);
     });
     expect($recommendation($council, '03/2026')['category'])->toBe('sem_efeito');
+
+    // MEI: no tax rebalancing, but the 6x1 shows (cleaning is labor assignment).
+    $workweek = app(TenantContext::class)->runAs($council, fn () => app(ContractReportBuilder::class)->build(Contract::where('number', '03/2026')->sole())['workweek']);
+    expect($workweek['stages'][0]['applies'])->toBeTrue()
+        ->and($workweek['stages'][0]['cost_increase'])->toBe('76.19')
+        ->and($workweek['stages'][1]['applies'])->toBeFalse(); // 40h: the term ends on 15/01/2027
 
     // Prefeitura: the two fictitious ones, marked as such.
     app(TenantContext::class)->runAs($cityHall, function () {

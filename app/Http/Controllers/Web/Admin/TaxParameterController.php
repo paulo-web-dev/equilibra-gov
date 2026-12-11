@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\TaxParameterRequest;
 use App\Models\ParameterRevision;
 use App\Models\TaxParameter;
+use App\Services\Admin\AffectedAnalyses;
 use App\Services\Admin\ParameterEditor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
@@ -41,7 +42,7 @@ class TaxParameterController extends Controller
 
     public function update(TaxParameterRequest $request, TaxParameter $taxParameter, ParameterEditor $editor): RedirectResponse
     {
-        return $this->save($taxParameter, $request, $editor, 'Parâmetro alterado. Análises já feitas não mudam: refaça a análise dos contratos afetados.');
+        return $this->save($taxParameter, $request, $editor, 'Parâmetro alterado. Análises já feitas não mudam: use "Refazer análises afetadas" abaixo.');
     }
 
     private function save(TaxParameter $parameter, TaxParameterRequest $request, ParameterEditor $editor, string $message): RedirectResponse
@@ -55,10 +56,22 @@ class TaxParameterController extends Controller
         return redirect()->route('admin.tax.edit', $parameter)->with('status', $message);
     }
 
+    public function rerun(TaxParameter $taxParameter, AffectedAnalyses $affected): RedirectResponse
+    {
+        $result = $affected->rerun($affected->forTax($taxParameter), request()->user());
+        $message = match (true) {
+            $result['rerun'] === 0 && $result['failed'] === 0 => 'Nenhuma análise a refazer.',
+            default => "Análises refeitas: {$result['rerun']} contrato(s).".($result['failed'] > 0 ? " Falharam: {$result['failed']} (detalhes no log)." : ''),
+        };
+
+        return redirect()->route('admin.tax.edit', $taxParameter)->with($result['failed'] > 0 ? 'error' : 'status', $message);
+    }
+
     private function form(TaxParameter $parameter): View
     {
         return view('web.admin.tax.form', [
             'parameter' => $parameter,
+            'affected' => $parameter->exists ? app(AffectedAnalyses::class)->forTax($parameter) : collect(),
             'scenarios' => TaxScenario::cases(),
             'statuses' => NormativeStatus::cases(),
             'revisions' => $parameter->exists

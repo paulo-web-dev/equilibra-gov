@@ -22,12 +22,11 @@ use InvalidArgumentException;
  * "demo-moncoes": Prefeitura and Câmara Municipal de Monções-SP (public
  * registration data: name, CNPJ, IBGE code) with three reviewed contracts.
  *
- * - Câmara, 03/2026: cleaning by an MEI contractor, R$ 2.000,00/month (CNPJ
- *   given by the product owner). Only the number, the monthly value and the
- *   CNPJ come from that information; the term (12 months from 01/03/2026),
- *   the dates and the object text are ASSUMED for the demo and must be
- *   replaced by the contract's own. The contractor's name is not stored
- *   (an MEI's legal name is a person's name): the enrichment fetches it.
+ * - Câmara, 03/2026: cleaning by an MEI contractor, read from the signed
+ *   contract (object, value, signature, term: page cited next to each value).
+ *   The labor share and the 44h week are demo premises (the contract has no
+ *   cost sheet nor CCT). The contractor's name is not stored (an MEI's legal
+ *   name is a person's name): the enrichment fetches it.
  * - Prefeitura, DEMO-01/2025 and DEMO-02/2025: fictitious, marked as such
  *   (lucro real with dedicated labor; lucro presumido with 50% materials).
  *
@@ -89,18 +88,35 @@ class DemoMoncoesSeeder extends Seeder
             'tax_regime' => TaxRegime::Mei,
         ]);
 
+        // Read from the signed contract (2026_Contrato_03-2026_LIMPEZA_conservacao_MEI_doc1.pdf)
+        // with equilibra:extrair on 11/12/2026; page of each value in the comment.
         $this->contract('03/2026', $supplier, [
-            'object' => 'Limpeza e conservação da sede da Câmara Municipal de Monções (vigência e datas ilustrativas)',
-            'category' => ContractCategory::Service,
-            'total_value' => '24000.00',      // 12 × R$ 2.000,00 (assumed 12-month term)
+            // p. 1, cláusula primeira (objeto)
+            'object' => 'Prestação de serviços de limpeza, conservação e higienização nas dependências da Câmara Municipal, incluindo salas administrativas, gabinetes, plenário, banheiros, áreas comuns, corredores, copa/cozinha e áreas externas (garagem), conforme necessidade do órgão, por 12 meses, conforme o Termo de Referência.',
+            // Cleaning is labor assignment (cessão de mão de obra): dedicated labor, so the 6x1 shows.
+            'category' => ContractCategory::DedicatedLaborService,
+            // p. 2: "R$ 24.000,00 (...) dividido em 12 (doze) parcelas mensais e sucessivas de R$ 2.000,00"
+            'total_value' => '24000.00',
             'monthly_value' => '2000.00',
-            'signed_on' => '2026-03-01',
-            'starts_on' => '2026-03-01',
-            'ends_on' => '2027-02-28',
-            'proposal_date' => '2026-02-20',
+            // p. 6: "Monções-SP, 16 de janeiro de 2026."
+            'signed_on' => '2026-01-16',
+            // p. 4: "12 (doze) meses a contar de sua data de assinatura e de publicação no Diário Oficial"
+            'starts_on' => '2026-01-16',
+            'ends_on' => '2027-01-15',
+            // The contract has no proposal date: left empty, as the extraction found.
+            'proposal_date' => null,
+            // p. 1: "em Monções, Estado de São Paulo"
             'city' => 'Monções',
             'state' => 'SP',
             'ibge_city_code' => self::IBGE_CODE,
+            // p. 2, cláusula 2.1: price includes "todas as despesas tributárias incidentes"
+            'tax_risk_assigned_to_contractor' => true,
+            // NOT in the contract (no cost sheet, no CCT): demo premises so the 6x1 stages
+            // are calculated — 80% of the price in labor, legal 44h week (CF, art. 7º, XIII)
+            // with divisor 220. Replace with the cost sheet / CCT when available.
+            'labor_share' => '80.0000',
+            'cct_weekly_hours' => '44.00',
+            'cct_monthly_divisor' => '220.00',
         ]);
     }
 
@@ -151,12 +167,12 @@ class DemoMoncoesSeeder extends Seeder
         ]);
     }
 
-    /** Reviewed contract, analyzed the first time only (later runs append). */
+    /** Reviewed contract, analyzed when new or changed (append-only: older runs stay). */
     private function contract(string $number, Supplier $supplier, array $attributes): void
     {
         $contract = Contract::updateOrCreate(['number' => $number], ['supplier_id' => $supplier->id, ...$attributes]);
 
-        if (! $contract->analyses()->exists()) {
+        if ($contract->wasChanged() || ! $contract->analyses()->exists()) {
             app(ContractAnalyzer::class)->run($contract->load('supplier'));
         }
     }
