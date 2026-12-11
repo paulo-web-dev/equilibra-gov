@@ -156,6 +156,7 @@ final class ContractReportBuilder
             parametersPending: $analyses->contains(fn (Analysis $a) => in_array($a->normative_status, [NormativeStatus::PendingEnactment, NormativeStatus::Estimate], true)),
             laborStages: array_map(fn (array $s) => ['from' => $s['from'], 'hours' => ReportFormat::hours($s['new_weekly_hours'])], $applying),
             workweekGap: $workweek['not_applicable'] ?? null,
+            workweekWarnings: array_column($workweek['alerts'] ?? [], 'message'),
         );
     }
 
@@ -456,6 +457,7 @@ final class ContractReportBuilder
             'notes' => [],
             'has_employee' => $contract->has_employee,
             'not_applicable' => null,
+            'alerts' => [],
         ];
 
         // MEI / Simples Nacional: the workweek only applies with an employee in the execution.
@@ -471,6 +473,10 @@ final class ContractReportBuilder
         if ($employee->note !== null) {
             $section['notes'][] = $employee->note;
         }
+
+        $section['alerts'] = ($incoherence = EmployeeRequirement::incoherence($contract->supplier?->tax_regime, $contract->has_employee, $contract->hasDedicatedLabor())) === null
+            ? []
+            : [['code' => 'has_employee_incoherent', 'level' => AlertLevel::Warning->value, 'level_label' => AlertLevel::Warning->label(), 'message' => $incoherence]];
 
         if ($contract->cct_weekly_hours === null) {
             $section['missing'][] = 'Jornada semanal da convenção coletiva (cct_weekly_hours): impacto da escala 6x1 não calculado.';

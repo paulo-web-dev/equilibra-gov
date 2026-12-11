@@ -38,5 +38,7 @@ final readonly class RecommendationInput
         public array $laborStages = [],
         /** The contract has labor, but the workweek does not apply (MEI/Simples without an employee informed): why. */
         public ?string $workweekGap = null,
+        /** Workweek alerts to repeat in the recommendation (e.g. "no employee" in dedicated labor). */
+        public array $workweekWarnings = [],
     ) {}
 }

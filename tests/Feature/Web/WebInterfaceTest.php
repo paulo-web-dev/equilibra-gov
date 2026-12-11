@@ -323,3 +323,18 @@ describe('side-by-side review and dashboard cards', function () {
             ->assertSeeInOrder(['Aguardar pedido', '0 <small class="unit">contratos</small>', 'data-testid="soma-aguardar_pedido">R$ 0,00'], false);
     });
 });
+
+it('warns on the review when "no employee" contradicts dedicated labor (lucro real)', function () {
+    signIn();
+    $this->post('/documentos', ['files' => [FakeContractExtractor::upload()]]);
+    $contract = Contract::sole();
+    $url = "/contratos/{$contract->id}/conferencia";
+
+    $this->get($url)->assertOk()->assertDontSee('Dado incoerente com dedicação exclusiva de mão de obra');
+
+    ExtractedField::where('field', 'has_employee')->sole()->update(['value' => 'false']);
+
+    $this->get($url)->assertOk()
+        ->assertSee('Dado incoerente com dedicação exclusiva de mão de obra: confira.')
+        ->assertSee('Possui empregado na execução');
+});

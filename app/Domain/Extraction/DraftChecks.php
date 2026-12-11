@@ -3,7 +3,10 @@
 namespace App\Domain\Extraction;
 
 use App\Domain\Rebalancing\Data\RebalancingAlert;
+use App\Domain\Workweek\EmployeeRequirement;
 use App\Enums\AlertLevel;
+use App\Enums\ContractCategory;
+use App\Enums\TaxRegime;
 
 /**
  * Alerts about what the documents say, shown on the draft before the review
@@ -26,6 +29,18 @@ final class DraftChecks
             $alerts[] = new RebalancingAlert('tax_risk_on_contractor', AlertLevel::Info,
                 'O contrato atribui os tributos (ou o risco tributário) à contratada'.($basis === null ? '' : " ({$basis})")
                 .'. Isso não afasta o reequilíbrio da reforma tributária: o art. 374, §2º, da LC 214/2025 garante-o mesmo assim.');
+        }
+
+        $incoherence = EmployeeRequirement::incoherence(
+            TaxRegime::tryFrom((string) ($values['contractor_tax_regime'] ?? '')),
+            match ($values['has_employee'] ?? null) {
+                'true' => true, 'false' => false, default => null
+            },
+            ($values['category'] ?? null) === ContractCategory::DedicatedLaborService->value,
+        );
+
+        if ($incoherence !== null) {
+            $alerts[] = new RebalancingAlert('has_employee_incoherent', AlertLevel::Warning, $incoherence);
         }
 
         return $alerts;

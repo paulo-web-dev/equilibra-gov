@@ -32,6 +32,22 @@ final readonly class EmployeeRequirement
         public bool $missing,
     ) {}
 
+    public const INCOHERENT = 'Dado incoerente com dedicação exclusiva de mão de obra: confira.';
+
+    /**
+     * Lucro presumido / lucro real (or regime not informed): the workweek is
+     * calculated anyway, but "no employee" contradicts a contract with
+     * dedicated labor. Returns the alert message, or null.
+     */
+    public static function incoherence(?TaxRegime $regime, ?bool $hasEmployee, bool $dedicatedLabor): ?string
+    {
+        if ($hasEmployee !== false || ! $dedicatedLabor || in_array($regime, [TaxRegime::Mei, TaxRegime::SimplesNacional], true)) {
+            return null;
+        }
+
+        return self::INCOHERENT.' O contrato é de serviço com dedicação exclusiva de mão de obra, mas consta que a contratada não possui empregado na execução. A jornada foi calculada mesmo assim (o campo só decide a jornada para MEI e Simples Nacional).';
+    }
+
     public static function check(?TaxRegime $regime, ?bool $hasEmployee): self
     {
         if (! in_array($regime, [TaxRegime::Mei, TaxRegime::SimplesNacional], true)) {

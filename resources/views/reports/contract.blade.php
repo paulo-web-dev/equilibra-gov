@@ -127,6 +127,7 @@
 @else
 <p>Mão de obra: {{ F::percent($ww['labor_share'], 2) }} do preço. Jornada da convenção coletiva: {{ $ww['cct_weekly_hours'] ? F::hours($ww['cct_weekly_hours']).'h' : 'não informada' }}; divisor {{ $ww['cct_monthly_divisor'] ? F::hours($ww['cct_monthly_divisor']) : 'não informado' }}. A cobertura dos postos é mantida, sem redução salarial. O custo de cada etapa incide sobre o saldo a partir da própria data de início, inclusive os dias de 16 a 31/12/2026 na etapa de 42h (o corte em {{ F::date($base['from']) }} vale só para a parte tributária).</p>
 @foreach ($ww['missing'] as $m)<p class="lvl-impeditivo"><strong>Falta:</strong> {{ $m }}</p>@endforeach
+@foreach ($ww['alerts'] ?? [] as $a)<p class="lvl-{{ $a['level'] }}" data-testid="alerta-jornada"><strong>{{ $a['level_label'] }}:</strong> {{ $a['message'] }}</p>@endforeach
 @foreach ($ww['notes'] as $note)<p class="muted">{{ $note }}</p>@endforeach
 @if ($ww['stages'] !== [])
 <table class="grid">

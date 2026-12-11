@@ -197,6 +197,28 @@ describe('JSON', function () {
         'lucro presumido, sem empregado' => [TaxRegime::PresumedProfit, false],
     ]);
 
+    it('keeps the workweek for lucro presumido / real with "no employee", with an incoherence alert', function (TaxRegime $regime) {
+        $contract = analyzedContract(['has_employee' => false], $regime);
+
+        $report = $this->getJson("/api/contracts/{$contract->id}/report")->json('data');
+        $alert = 'Dado incoerente com dedicação exclusiva de mão de obra: confira.';
+
+        expect($report['workweek']['not_applicable'])->toBeNull()
+            ->and($report['workweek']['stages'][0]['applies'])->toBeTrue()
+            ->and($report['workweek']['alerts'][0])->toMatchArray(['code' => 'has_employee_incoherent', 'level' => 'atencao'])
+            ->and($report['workweek']['alerts'][0]['message'])->toStartWith($alert)
+            ->and(collect($report['recommendation']['notes'])->contains(fn ($n) => str_starts_with($n, $alert)))->toBeTrue();
+
+        $this->get("/api/contracts/{$contract->id}/report?format=pdf")->assertOk();
+
+        // Not informed (or "yes"): no alert.
+        $contract->update(['has_employee' => null]);
+        expect($this->getJson("/api/contracts/{$contract->id}/report")->json('data.workweek.alerts'))->toBe([]);
+    })->with([
+        'lucro presumido' => [TaxRegime::PresumedProfit],
+        'lucro real' => [TaxRegime::RealProfit],
+    ]);
+
     it('names only the workweek stages in force during the term', function () {
         // Ends on 15/01/2027: only the 42h stage (16/12/2026) falls in the term.
         $short = analyzedContract(['starts_on' => '2026-01-16', 'ends_on' => '2027-01-15', 'monthly_value' => '3000.00', 'total_value' => '36000.00', 'labor_share' => '80.0000']);

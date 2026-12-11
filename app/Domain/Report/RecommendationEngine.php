@@ -438,7 +438,7 @@ final class RecommendationEngine
             ],
             priority: $r->priority,
             priorityReason: $r->priorityReason,
-            notes: $r->notes,
+            notes: [...$r->notes, ...$in->workweekWarnings],
         );
     }
 
