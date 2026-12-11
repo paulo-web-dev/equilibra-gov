@@ -27,6 +27,25 @@ Relatório de um contrato no terminal: `php artisan equilibra:relatorio {id} [--
 
 Depois da extração, o rascunho é enriquecido sem IA: regime tributário por prioridade (usuário > Receita Simples/MEI > BDI do contrato > ECF > IA; Receita pela BrasilAPI, cache de 30 dias) e código IBGE pelo município e UF (o seed carrega os 5.571 municípios). Para consultar um CNPJ no terminal: `php artisan equilibra:cnpj 00.000.000/0001-00`.
 
+## Interface web
+
+Em dois terminais:
+
+```bash
+php artisan serve          # http://127.0.0.1:8000
+php artisan queue:work     # extração por IA dos documentos enviados
+```
+
+Entre com `demo@equilibra.gov.test` / `password` (Prefeitura de demonstração) ou `demo-camara@equilibra.gov.test` / `password` (Câmara). Telas:
+
+- **Painel** (`/`): carteira do órgão em 4 grupos (reduzir de ofício, aguardar pedido, sem efeito, faltam dados), ordenada pelo impacto em R$, e a carteira em PDF.
+- **Enviar documentos** (`/documentos/enviar`): um ou vários PDFs; os enviados juntos formam um único rascunho (ou se juntam a um rascunho escolhido).
+- **Documentos** (`/documentos`): situação da triagem e da extração, custo, "extrair mesmo assim" para os pulados; a página se atualiza sozinha enquanto há extração em andamento.
+- **Conferência** (`/contratos/{id}/conferencia`): cada campo com o trecho, a página, a origem e a confiança; corrigir (notação brasileira), confirmar, "não consta", confirmar de uma vez os de confiança alta, refazer as consultas à Receita/IBGE e marcar como conferido (roda a análise).
+- **Contrato** (`/contratos/{id}`): resumo, próximos passos com a natureza de cada data, documentos e o relatório completo, com o PDF.
+
+Na fila, a extração vai pela Batch API (até 24 h). Para ver o resultado em minutos ao testar pela interface, use `EQUILIBRA_EXTRACTION_BATCH=false` no `.env`. O `composer dev` também roda `npm run dev` (Vite), que a interface não usa: o CSS é estático (`public/css/app.css`), sem etapa de build.
+
 ## API
 
 Todas as rotas ficam sob `/api` e respondem JSON. Exceto a emissão de token, exigem `Authorization: Bearer <token>` e enxergam apenas os dados do tenant do usuário (registro de outro tenant → `404`).

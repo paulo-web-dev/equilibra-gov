@@ -233,6 +233,16 @@ Gerado sempre da **última análise** do contrato (mesmo `run_uuid`); nada é re
 - **CLI**: `php artisan equilibra:relatorio {contrato} [--pdf=arquivo.pdf] [--json] [--analisar]` (tarefa de plataforma: acha o contrato em qualquer tenant e roda como ele). Exemplos em `docs/exemplos/` (gerados do seed local: limpeza de referência no lucro real e limpeza MEI da Câmara).
 - **Seed local** (`DatabaseSeeder`, só em `local`): Prefeitura (3 contratos + a limpeza de referência 015/2024) e Câmara Municipal (limpeza MEI 003/2025), todos fictícios, analisados na primeira carga.
 
+## Interface web (Blade)
+
+Telas server-side em Blade, autenticação por **sessão** (guard `web`), sem build de front-end: CSS estático em `public/css/app.css`, sem JavaScript além do `meta refresh` das páginas com extração em andamento. Rotas em `routes/web.php` (nomes sem prefixo: `dashboard`, `contracts.*`, `documents.*`; os da API têm `api.`), grupo `['auth', 'tenant']` — o mesmo middleware de tenant da API, antes do route-model binding (registro de outro tenant = 404). Visitante vai para `/entrar` (`redirectGuestsTo`). Login com `throttle:10,1`.
+
+- **Controllers** em `App\Http\Controllers\Web`, finos: chamam os mesmos serviços da API (`DocumentIntake`, `ContractReview`, `ContractEnricher`, `ContractAnalyzer`, `ContractReportBuilder`, `PortfolioReportBuilder`). Regra nova vai no serviço, nunca só na tela. `BusinessRuleViolation` é capturada e vira mensagem na sessão (`status`/`error`/`refused`, ou `field.{campo}` na conferência).
+- **Envio de vários arquivos** sem rascunho escolhido: abre um rascunho vazio antes, para que as extrações (que rodam depois, na fila) se consolidem nele; se todos forem recusados (duplicatas), o rascunho vazio é apagado. Um arquivo só segue o fluxo da API (o rascunho nasce na extração).
+- **Conferência**: valores exibidos e pré-preenchidos por `App\Support\FieldDisplay` (notação brasileira; o `FieldNormalizer` lê de volta). "Confirmar os de confiança alta" só confirma campos não revisados com confiança `alta` da origem atual.
+- **Relatório**: a página do contrato mostra o resumo e embute o HTML do próprio `reports.contract` (`/contratos/{id}/relatorio`; `?format=pdf` baixa o PDF) — um só template para tela e PDF.
+- **Testes**: `tests/Feature/Web` (sessão com `actingAs($user, 'web')`, extrator falso, fila síncrona).
+
 ## Roadmap
 
 1. **MVP**: cadastro (tenant, usuários, fornecedores, contratos) → upload do contrato → extração por IA → check da reforma tributária (carga efetiva, cenários principal e alternativo) → relatório.
@@ -240,3 +250,5 @@ Gerado sempre da **última análise** do contrato (mesmo `run_uuid`); nada é re
 3. **Módulo Empresário**.
 4. **Minutas e prazos**: geração de minutas (aditivos, pedidos de reequilíbrio/repactuação) e controle de prazos.
 5. **Apps** (mobile/desktop) consumindo a mesma API.
+
+Interface web do módulo Órgão Público (Blade): entregue em 11/12/2026 — painel da carteira, envio, documentos, conferência e contrato com relatório.

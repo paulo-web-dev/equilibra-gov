@@ -38,7 +38,7 @@ class ContractDocumentRequest extends FormRequest
     }
 
     /** A PDF has "%PDF-" within its first 1024 bytes (ISO 32000). */
-    private static function hasPdfSignature(UploadedFile $file): bool
+    public static function hasPdfSignature(UploadedFile $file): bool
     {
         $handle = fopen($file->getRealPath(), 'rb');
 

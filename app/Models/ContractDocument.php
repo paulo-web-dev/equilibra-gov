@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\DocumentType;
 use App\Enums\ExtractionStatus;
 use App\Enums\TriageCategory;
+use App\Support\ExtractionCost;
 use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -117,5 +118,21 @@ class ContractDocument extends Model
     public static function directoryFor(int $tenantId): string
     {
         return "tenants/{$tenantId}/contract-documents";
+    }
+
+    /** Extraction + triage, in US$ (4 places), or null when nothing was spent yet. */
+    public function spentUsd(): ?string
+    {
+        if ($this->input_tokens === null && $this->triage_input_tokens === null) {
+            return null;
+        }
+
+        $extraction = $this->input_tokens === null ? '0' : ExtractionCost::estimate(
+            (int) $this->input_tokens, (int) $this->output_tokens, (int) $this->cache_read_tokens, (int) $this->cache_creation_tokens,
+            batch: $this->extraction_batch_id !== null,
+        );
+        $triage = $this->triage_input_tokens === null ? '0' : ExtractionCost::triage((int) $this->triage_input_tokens, (int) $this->triage_output_tokens);
+
+        return bcadd($extraction, $triage, 4);
     }
 }
