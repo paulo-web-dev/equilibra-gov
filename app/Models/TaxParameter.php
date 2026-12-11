@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Casts\DateOnly;
+use App\Domain\Rebalancing\Data\TaxRates;
 use App\Enums\NormativeStatus;
 use App\Enums\TaxScenario;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\TaxParameterFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,6 +30,7 @@ use InvalidArgumentException;
  * @property string $cbs_rate
  * @property string $ibs_rate
  * @property string $government_purchase_reducer
+ * @property string $iss_icms_factor
  * @property NormativeStatus $normative_status
  * @property string $legal_source
  */
@@ -46,6 +49,7 @@ class TaxParameter extends Model
         'cbs_rate',
         'ibs_rate',
         'government_purchase_reducer',
+        'iss_icms_factor',
         'normative_status',
         'legal_source',
     ];
@@ -60,6 +64,7 @@ class TaxParameter extends Model
             'cbs_rate' => 'decimal:4',
             'ibs_rate' => 'decimal:4',
             'government_purchase_reducer' => 'decimal:4',
+            'iss_icms_factor' => 'decimal:4',
         ];
     }
 
@@ -95,6 +100,24 @@ class TaxParameter extends Model
         return bcadd($this->cbs_rate, $this->ibs_rate, 4);
     }
 
+    /** Immutable snapshot for the pure calculation engine (no Eloquent inside the math). */
+    public function toTaxRates(): TaxRates
+    {
+        return new TaxRates(
+            id: $this->id,
+            scenario: $this->scenario,
+            normativeStatus: $this->normative_status,
+            description: $this->description,
+            legalSource: $this->legal_source,
+            validFrom: CarbonImmutable::instance($this->valid_from),
+            validUntil: $this->valid_until === null ? null : CarbonImmutable::instance($this->valid_until),
+            cbsRate: $this->cbs_rate,
+            ibsRate: $this->ibs_rate,
+            reducer: $this->government_purchase_reducer,
+            issIcmsFactor: $this->iss_icms_factor,
+        );
+    }
+
     public function isProvisional(): bool
     {
         return $this->normative_status !== NormativeStatus::InForce;
@@ -102,7 +125,7 @@ class TaxParameter extends Model
 
     private function assertConsistent(): void
     {
-        foreach (['cbs_rate', 'ibs_rate', 'government_purchase_reducer'] as $field) {
+        foreach (['cbs_rate', 'ibs_rate', 'government_purchase_reducer', 'iss_icms_factor'] as $field) {
             $value = (string) $this->getAttribute($field);
 
             if (bccomp($value, '0', 4) < 0 || bccomp($value, '100', 4) > 0) {

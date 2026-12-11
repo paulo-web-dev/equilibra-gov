@@ -24,6 +24,7 @@ class TaxParameterFactory extends Factory
             'cbs_rate' => '8.8000',
             'ibs_rate' => '17.7000',
             'government_purchase_reducer' => '30.0000',
+            'iss_icms_factor' => '100.0000',
             'normative_status' => NormativeStatus::InForce,
             'legal_source' => 'Fonte fictícia para testes',
         ];

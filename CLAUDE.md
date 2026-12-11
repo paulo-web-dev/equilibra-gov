@@ -78,14 +78,81 @@ O Composer global (2.2.3) é antigo; prefira um `composer.phar` atual rodando co
 
 ## Parâmetros tributários
 
-- Tabela `parametros_tributarios` (model `TaxParameter`): vigência início/fim, alíquota CBS, alíquota IBS, redutor de compras governamentais, status normativo e fonte normativa, por **cenário** (`principal` | `alternativo`).
+- Tabela `parametros_tributarios` (model `TaxParameter`): vigência início/fim, alíquota CBS, alíquota IBS, redutor de compras governamentais, fator de transição do ISS/ICMS (`iss_icms_factor`: 100 até 2028; 90/80/70/60 de 2029 a 2032), status normativo e fonte normativa, por **cenário** (`principal` | `alternativo`).
 - **Nenhuma alíquota ou redutor fixo no código.** O motor sempre busca `TaxParameter::findEffective($data, $cenario)`.
 - Não há sobreposição de vigência dentro do mesmo cenário (validado no model).
 - Dado global de referência, compartilhado por todos os tenants (sem `tenant_id`).
 - Todo resultado de cálculo deve registrar o parâmetro usado (id, cenário, status normativo) e o relatório deve sinalizar valores não vigentes (`pendente_promulgacao`, `estimativa`).
 - Carga inicial (`TaxParameterSeeder`, idempotente):
   - **principal, 2027**: CBS 10,4% + IBS 0,1%; redutor 39,7% — PRS 76/2026, aprovado pelo Senado em 09/12/2026, pendente de promulgação;
-  - **alternativo, 2027**: valores do TCU — CBS 11,3% + IBS 0,1%; redutor 44,2%.
+  - **alternativo, 2027**: valores do TCU (Acórdão 3.290/2026-TCU-Plenário) — CBS 11,3% + IBS 0,1%; redutor 44,2%.
+- No CLI, `senado` = `principal` e `tcu` = `alternativo` (apelidos válidos para os dados de 2027).
+- Parâmetros legais que não são IBS/CBS (PIS/Cofins atuais, margem de neutralidade, data de publicação da LC 214/2025, etapas da jornada) ficam em `config/equilibra.php`, com a fonte.
+
+## Motor de cálculo
+
+Domínio puro em `app/Domain` (sem HTTP, sem Eloquent, sem helpers do framework — garantido pelo `ArchTest`). Parâmetros entram como DTOs (`TaxParameter::toTaxRates()`); a fronteira com o banco é `App\Services\ImpactSimulator`. Simulação no terminal: `php artisan equilibra:simular --help`.
+
+### Reequilíbrio tributário (`App\Domain\Rebalancing`)
+
+Ideia: o preço é recomposto para que a **receita líquida de tributos** da contratada seja a mesma antes (2026) e depois (ano de referência, 2027–2033). Por unidade do valor-base `V`:
+
+| Símbolo | Significado |
+|---|---|
+| `k` | PIS + Cofins do regime: cumulativo 3,65% (lucro presumido, ou lucro real com receita do art. 10 da Lei 10.833/2003); não cumulativo 9,25% (lucro real) |
+| `m` | % do valor em materiais/insumos que geram crédito |
+| `s`, `b` | alíquota do ISS e % do preço que forma a base do ISS |
+| `f` | fator de transição do ISS no ano (`iss_icms_factor`) |
+| `t` | CBS + IBS nominal do ano |
+| `tₑ` | alíquota nas compras governamentais = `t × (1 − redutor)` |
+| `ΔL` | acréscimo do custo de mão de obra pela jornada (0 sem mão de obra) |
+
+```
+Antes:  PIS/Cofins₀ = V·k − (não cumulativo ? V·m·k : 0)
+        ISS₀        = V·b·s
+        R₀          = V − PIS/Cofins₀ − ISS₀                 receita líquida de tributos
+Depois: C   = V·m·t ÷ (1 + t)                               crédito de IBS/CBS nos materiais (preço mantido)
+        B   = (R₀ + ΔL − C) ÷ (1 − s·f·b)                   valor sem IBS/CBS que preserva R₀
+        V₁  = B·(1 + tₑ)                                    repasse integral (art. 374, §1º)
+Carga antes  = (PIS/Cofins₀ + ISS₀) ÷ V
+Carga depois = (B·tₑ − C + B·s·f·b) ÷ V₁                    (só a parte tributária, ΔL = 0)
+Variação     = V₁ ÷ V − 1
+Equilíbrio   m* = ( (1 − s·f·b) ÷ (1 + tₑ) − (1 − k − s·b) ) ÷ ( k·[não cumulativo] − t ÷ (1 + t) )
+```
+
+- **Sentido** (só da variação tributária, arredondada a 4 casas): `> +margem` → `pedido_da_contratada` (art. 376); `< −margem` → `reducao_de_oficio` (art. 375); senão `neutro`. Margem padrão 0,10 p.p. (`EQUILIBRA_NEUTRAL_MARGIN`), sobrescrevível por simulação. A parte da jornada não usa os arts. 375/376: segue repactuação (Lei 14.133/2021).
+- **Premissas**: materiais mantêm o preço e passam a embutir IBS/CBS creditável à alíquota cheia; IBS/CBS não integra a base do ISS; 2026 sem efeito da CBS/IBS de teste; IRPJ/CSLL e ICMS fora; a parcela de IBS/CBS destinada ao próprio ente não é abatida.
+- **Não calcula (alerta `impeditivo`)**: regime não informado; Simples Nacional/MEI, com ou sem opção pelo regime regular (híbrido) — falta a parcela de PIS/Cofins e ISS do DAS.
+- **Calcula com alerta**: proposta posterior a 16/01/2025 (`applicable = false`, valores só de referência); data da proposta ausente; estoques anteriores à reforma (crédito superestimado); parâmetro não vigente; créditos maiores que o débito; matriz de risco com o risco tributário na contratada (informativo: aplica-se mesmo assim, art. 374, §2º); lucro real com receita cumulativa (usa 3,65%).
+- **Arredondamento**: bcmath com 12 casas no meio do caminho; ao final, dinheiro em 2 casas e percentuais em 4, meio para cima (afastando do zero), sem "−0,00".
+
+### Jornada — fim da escala 6x1 (`App\Domain\Workweek`)
+
+A cobertura do posto é mantida e não há redução salarial; com limite legal menor, cobrir as mesmas horas exige mão de obra proporcionalmente maior.
+
+```
+nova jornada = mín(jornada da CCT, limite legal na data)    44h → 42h em 16/12/2026; 42h → 40h em 16/12/2027
+fator        = jornada da CCT ÷ nova jornada                 44/42 = 1,047619 (+4,7619%); 44/40 = +10%; 42/40 = +5%
+novo divisor = divisor da CCT × nova jornada ÷ jornada da CCT    220 → 210 → 200
+ΔL           = custo de mão de obra × (fator − 1)
+```
+
+Combinação: `ΔL` entra na mesma equação do reequilíbrio tributário (acima), porque o custo extra também precisa ser grossado pelo IBS/CBS e pelo ISS; o resultado traz a variação tributária, a da jornada e a combinada.
+
+### Divergências conhecidas (aguardando decisão)
+
+Valores de referência da especificação × motor (R$ 1.000.000, ISS 0%, 2027). O motor **não** foi ajustado para bater; os testes de referência divergentes ficam `skipped` com esperado × obtido, e os valores obtidos estão travados nos testes unitários.
+
+| Caso | Esperado | Obtido |
+|---|---|---|
+| Cumulativo, 10% materiais, TCU | +1,6838% | +1,3906% |
+| Cumulativo, 10% materiais, Senado | +1,76% | +1,4400% |
+| Não cumulativo, 10% materiais, TCU | −3,59% | −3,5818% ✓ |
+| Não cumulativo, 10% materiais, Senado | −3,52% | −3,5310% ✓ |
+| Equilíbrio do cumulativo, TCU | ~33% | 22,7759% |
+| Equilíbrio do cumulativo, Senado | ~35,3–36% | 24,2520% |
+| 6x1, etapa de 42h | +4,76% | +4,7619% ✓ |
+| Limpeza lucro real, tributária + 6x1 (70% mão de obra, 10% materiais) | ~−0,08% | −0,0364% (TCU) / +0,0134% (Senado) |
 
 ## Roadmap
 

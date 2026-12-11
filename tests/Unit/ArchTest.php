@@ -21,3 +21,15 @@ arch('no debugging leftovers')
 arch('enums are backed')
     ->expect('App\Enums')
     ->toBeStringBackedEnums();
+
+arch('the calculation domain is pure: no HTTP, no Eloquent, no framework helpers')
+    ->expect('App\Domain')
+    ->not->toUse([
+        'App\Models',
+        'App\Http',
+        'Illuminate\Database',
+        'Illuminate\Http',
+        'Illuminate\Support\Facades',
+        'config', 'app', 'request', 'now', 'today', 'env', 'resolve',
+        'floatval', 'round', 'number_format',
+    ]);

@@ -2,6 +2,11 @@
 
 namespace App\Providers;
 
+use App\Domain\Rebalancing\Data\LegacyTaxRates;
+use App\Domain\Rebalancing\Data\RebalancingRules;
+use App\Domain\Rebalancing\RebalancingCalculator;
+use App\Domain\Workweek\Data\WorkweekRules;
+use App\Domain\Workweek\WorkweekSimulator;
 use App\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -16,6 +21,16 @@ class AppServiceProvider extends ServiceProvider
     {
         // Scoped: one instance per request / queued job, reset in between.
         $this->app->scoped(TenantContext::class);
+
+        // The pure calculation engine gets its legal parameters from config/equilibra.php.
+        $this->app->bind(RebalancingCalculator::class, fn ($app) => new RebalancingCalculator(
+            LegacyTaxRates::fromConfig($app['config']['equilibra.legacy_taxes']),
+            RebalancingRules::fromConfig($app['config']['equilibra.rebalancing']),
+        ));
+
+        $this->app->bind(WorkweekSimulator::class, fn ($app) => new WorkweekSimulator(
+            WorkweekRules::fromConfig($app['config']['equilibra.workweek']),
+        ));
     }
 
     public function boot(): void

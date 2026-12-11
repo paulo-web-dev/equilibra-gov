@@ -20,6 +20,7 @@ describe('initial seed', function () {
             ->normative_status->toBe(NormativeStatus::PendingEnactment)
             ->legal_source->toContain('PRS 76/2026')
             ->legal_source->toContain('pendente de promulgação')
+            ->iss_icms_factor->toBe('100.0000')
             ->and($p->combinedRate())->toBe('10.5000')
             ->and($p->isProvisional())->toBeTrue();
     });
@@ -32,7 +33,8 @@ describe('initial seed', function () {
             ->ibs_rate->toBe('0.1000')
             ->government_purchase_reducer->toBe('44.2000')
             ->normative_status->toBe(NormativeStatus::Estimate)
-            ->legal_source->toContain('TCU');
+            ->legal_source->toContain('Acórdão 3.290/2026-TCU-Plenário')
+            ->description->toContain('Acórdão 3.290/2026');
     });
 
     it('covers exactly calendar year 2027', function (string $date, bool $expected) {
@@ -47,6 +49,10 @@ describe('initial seed', function () {
     it('stores validity dates as plain Y-m-d on every driver', function () {
         expect(DB::table('parametros_tributarios')->distinct()->pluck('valid_from')->all())->toBe(['2027-01-01'])
             ->and(TaxParameter::first()->toArray())->toMatchArray(['valid_from' => '2027-01-01', 'valid_until' => '2027-12-31']);
+    });
+
+    it('keeps the full ISS/ICMS in 2027 (phase-out starts in 2029)', function () {
+        expect(TaxParameter::pluck('iss_icms_factor')->unique()->all())->toBe(['100.0000']);
     });
 
     it('is idempotent', function () {
@@ -99,5 +105,7 @@ describe('consistency rules', function () {
         ['cbs_rate', '-0.0001'],
         ['ibs_rate', '100.0001'],
         ['government_purchase_reducer', '150'],
+        ['iss_icms_factor', '100.0001'],
+        ['iss_icms_factor', '-1'],
     ]);
 });
