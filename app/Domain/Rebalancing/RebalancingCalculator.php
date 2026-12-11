@@ -19,24 +19,20 @@ use App\Enums\TaxRegime;
 
 /**
  * Tax rebalancing of a public contract (LC 214/2025, arts. 373 a 377) by the
- * EFFECTIVE tax burden borne by the contractor — never a rate swap.
+ * EFFECTIVE tax burden — never a rate swap — following the price model of
+ * the Acórdão 3.290/2026-TCU-Plenário, Apêndice B (Tabela B.1).
  *
- * Per unit of the current value V (2026 = "antes"):
+ * Price = K × custos diretos (C) + tributos. Per unit of C, with μ = share of
+ * C in materials, i = ICMS embedded in materials, k = PIS+Cofins, s·b = ISS on
+ * the price, f = ISS phase-out factor of the year, t = CBS+IBS, tₑ = t(1 − redutor):
  *
- *   PIS/Cofins₀ = V·k − (não cumulativo ? V·m·k : 0)
- *   ISS₀        = V·b·s
- *   R₀          = V − PIS/Cofins₀ − ISS₀          (receita líquida de tributos)
+ *   2026:  P₀ (1 − s·b)(1 − k) = K − c₂₆          c₂₆ = k·(1 − i)·μ (não cumulativo; 0 no cumulativo)
+ *   ano:   A₁ = K − cr                            cr  = (1 − i)·μ·t ÷ (1 + t)
+ *          P₁ = A₁·(1 + tₑ) ÷ (1 − s·f·b)                     ISS com IBS/CBS na base
+ *          P₁ = A₁·(1 + tₑ·(1 − s·f·b)) ÷ (1 − s·f·b)          ISS sem IBS/CBS na base
  *
- * In the reference year ("depois"), IBS/CBS is charged on top of the base B
- * at the government-purchase rate tₑ = t·(1 − redutor), and the contractor
- * credits the IBS/CBS embedded in its materials (price kept):
- *
- *   C   = V·m·t ÷ (1 + t)
- *   B   = (R₀ + ΔL − C) ÷ (1 − s·f·b)            (preserves R₀; ΔL = 6x1 labor increase)
- *   V₁  = B·(1 + tₑ)                             (full pass-through, art. 374, §1º)
- *
- * k = PIS+Cofins of the regime, m = materials share, s = ISS rate, b = ISS
- * base share, f = ISS phase-out factor of the year, t = CBS+IBS.
+ * PIS/Cofins of 2026 is levied on the price net of ISS; IBS/CBS on the price
+ * net of ISS and of itself. The contract value V fixes C = V(1 − s·b)(1 − k) ÷ (K − c₂₆).
  *
  * Pure: inputs and parameters arrive as DTOs; no HTTP, no Eloquent.
  */
@@ -69,7 +65,86 @@ final class RebalancingCalculator
             );
         }
 
+        if (! $input->issBaseRuleConfirmed && ! Decimal::isZero($input->issRate)) {
+            $other = $this->model($input, $rates, $regime, ! $input->issIncludesIbsCbs, '0');
+            $alerts[] = new RebalancingAlert(
+                'iss_base_unconfirmed',
+                AlertLevel::Warning,
+                sprintf(
+                    'Premissa não confirmada: %s (%s). Confirme com a Fazenda municipal; com a premissa oposta (%s), a variação tributária seria %s.',
+                    $this->issBaseLabel($input->issIncludesIbsCbs),
+                    $input->issBaseRuleSource ?? 'padrão do Acórdão 3.290/2026',
+                    $this->issBaseLabel(! $input->issIncludesIbsCbs),
+                    Format::signedPercent(Decimal::percent(Decimal::sub(Decimal::div($other['P1'], $input->contractValue), '1'))),
+                ),
+            );
+        }
+
         return $this->compute($input, $rates, $regime, $margin, $applicable, $alerts, $workweek);
+    }
+
+    /**
+     * The Acórdão price model, in R$. Pure function of the inputs.
+     *
+     * @return array<string, string>
+     */
+    private function model(RebalancingInput $input, TaxRates $rates, PisCofinsRegime $regime, bool $issWithIbs, string $laborIncrease): array
+    {
+        $V = $input->contractValue;
+        $K = $this->markup($input);
+        $k = Decimal::fraction($this->legacy->combined($regime));
+        $mu = Decimal::fraction($input->materialsShare);
+        $exIcms = Decimal::sub('1', Decimal::fraction($this->materialsIcms($input)));
+        $s = Decimal::fraction($input->issRate);
+        $b = Decimal::fraction($input->issBaseShare);
+        $f = Decimal::fraction($rates->issIcmsFactor);
+        $t = Decimal::fraction($rates->combinedRate());
+        $te = Decimal::fraction($rates->effectiveGovernmentRate());
+        $nonCumulative = $regime === PisCofinsRegime::NonCumulative;
+
+        // 2026 — per unit of direct cost
+        $sb = Decimal::mul($s, $b);
+        $c26 = $nonCumulative ? Decimal::mul(Decimal::mul($k, $exIcms), $mu) : '0';
+        $D0 = Decimal::mul(Decimal::sub('1', $sb), Decimal::sub('1', $k));
+        $C = Decimal::div(Decimal::mul($V, $D0), Decimal::sub($K, $c26));
+
+        $iss0 = Decimal::mul($sb, $V);
+        $pisCofinsGross = Decimal::mul(Decimal::mul($k, Decimal::sub('1', $sb)), $V);
+        $pisCofinsCredit = Decimal::mul($c26, $C);
+        $pisCofins = Decimal::sub($pisCofinsGross, $pisCofinsCredit);
+
+        // Reference year
+        $cr = Decimal::div(Decimal::mul(Decimal::mul($exIcms, $mu), $t), Decimal::add('1', $t));
+        $s1 = Decimal::mul($sb, $f);
+        $g = $issWithIbs
+            ? Decimal::div(Decimal::add('1', $te), Decimal::sub('1', $s1))
+            : Decimal::div(Decimal::add('1', Decimal::mul($te, Decimal::sub('1', $s1))), Decimal::sub('1', $s1));
+
+        $A1 = Decimal::mul($C, Decimal::sub($K, $cr));
+        $P1 = Decimal::mul($A1, $g);
+        $debit = Decimal::mul($te, $A1);
+        $credit = Decimal::mul($cr, $C);
+        $iss1 = $issWithIbs ? Decimal::mul($s1, $P1) : Decimal::mul($s1, Decimal::sub($P1, $debit));
+
+        // Labor: the increase is a share of the 2026 price; K·ΔL = ΔL_price × D0.
+        $P1Combined = Decimal::add($P1, Decimal::mul(Decimal::mul($laborIncrease, $D0), $g));
+
+        // Break-even μ*: g·D0·(K − μα) = K − μβ
+        $alpha = Decimal::div(Decimal::mul($exIcms, $t), Decimal::add('1', $t));
+        $beta = $nonCumulative ? Decimal::mul($k, $exIcms) : '0';
+        $gD0 = Decimal::mul($g, $D0);
+        $den = Decimal::sub($beta, Decimal::mul($gD0, $alpha));
+        $breakEven = Decimal::isZero($den) ? '' : Decimal::div(Decimal::mul($K, Decimal::sub('1', $gD0)), $den);
+
+        return [
+            'K' => $K, 's1' => $s1, 'C' => $C, 'materials' => Decimal::mul($mu, $C),
+            'iss0' => $iss0, 'pisCofinsGross' => $pisCofinsGross, 'pisCofinsCredit' => $pisCofinsCredit, 'pisCofins' => $pisCofins,
+            'burden0' => Decimal::add($iss0, $pisCofins),
+            'A1' => $A1, 'P1' => $P1, 'debit' => $debit, 'credit' => $credit, 'iss1' => $iss1,
+            'burden1' => Decimal::add(Decimal::sub($debit, $credit), $iss1),
+            'P1Combined' => $P1Combined,
+            'breakEven' => $breakEven,
+        ];
     }
 
     /**
@@ -85,48 +160,21 @@ final class RebalancingCalculator
         ?WorkweekResult $workweek,
     ): RebalancingResult {
         $V = $input->contractValue;
-        $nonCumulative = $regime === PisCofinsRegime::NonCumulative;
-
-        $k = Decimal::fraction($this->legacy->combined($regime));
-        $m = Decimal::fraction($input->materialsShare);
-        $s = Decimal::fraction($input->issRate);
-        $b = Decimal::fraction($input->issBaseShare);
-        $f = Decimal::fraction($rates->issIcmsFactor);
-        $t = Decimal::fraction($rates->combinedRate());
-        $te = Decimal::fraction($rates->effectiveGovernmentRate());
-
-        // Antes (2026)
-        $pisCofinsGross = Decimal::mul($V, $k);
-        $pisCofinsCredit = $nonCumulative ? Decimal::mul(Decimal::mul($V, $m), $k) : '0';
-        $pisCofins = Decimal::sub($pisCofinsGross, $pisCofinsCredit);
-        $issBefore = Decimal::mul(Decimal::mul($V, $b), $s);
-        $burdenBefore = Decimal::add($pisCofins, $issBefore);
-        $netRevenue = Decimal::sub($V, $burdenBefore);
-
-        // Depois (ano de referência)
-        $credit = Decimal::div(Decimal::mul(Decimal::mul($V, $m), $t), Decimal::add('1', $t));
-        $issAfterRate = Decimal::mul(Decimal::mul($s, $f), $b);
-        $denominator = Decimal::sub('1', $issAfterRate);
         $laborIncrease = $workweek?->costIncreaseExact ?? '0';
+        $m = $this->model($input, $rates, $regime, $input->issIncludesIbsCbs, $laborIncrease);
+        $nonCumulative = $regime === PisCofinsRegime::NonCumulative;
+        $issFormula = $input->issIncludesIbsCbs ? '(1 + tₑ) ÷ (1 − ISS)' : '(1 + tₑ × (1 − ISS)) ÷ (1 − ISS)';
 
-        $baseTax = Decimal::div(Decimal::sub($netRevenue, $credit), $denominator);
-        $valueTax = Decimal::mul($baseTax, Decimal::add('1', $te));
-        $debit = Decimal::mul($baseTax, $te);
-        $issAfter = Decimal::mul($baseTax, $issAfterRate);
-        $burdenAfter = Decimal::add(Decimal::sub($debit, $credit), $issAfter);
-
-        $base = Decimal::div(Decimal::add(Decimal::sub($netRevenue, $credit), $laborIncrease), $denominator);
-        $value = Decimal::mul($base, Decimal::add('1', $te));
-
-        $taxVariation = Decimal::sub($valueTax, $V);
+        $taxVariation = Decimal::sub($m['P1'], $V);
         $taxVariationPercent = Decimal::round(Decimal::percent(Decimal::div($taxVariation, $V)), 4);
-        $variation = Decimal::sub($value, $V);
-        $laborVariation = $workweek === null ? null : Decimal::sub($value, $valueTax);
-
-        $breakEven = $this->materialsBreakEven($k, $nonCumulative, $s, $b, $t, $te, $denominator);
+        $variation = Decimal::sub($m['P1Combined'], $V);
+        $laborVariation = $workweek === null ? null : Decimal::sub($m['P1Combined'], $m['P1']);
+        $breakEven = $m['breakEven'] !== '' && Decimal::cmp($m['breakEven'], '0') >= 0 && Decimal::cmp($m['breakEven'], '1') <= 0
+            ? Decimal::round(Decimal::percent($m['breakEven']), 4)
+            : null;
         $direction = $this->direction($taxVariationPercent, $margin);
 
-        if (Decimal::cmp($credit, $debit) > 0) {
+        if (Decimal::cmp($m['credit'], $m['debit']) > 0) {
             $alerts[] = new RebalancingAlert(
                 'credit_balance',
                 AlertLevel::Warning,
@@ -136,8 +184,18 @@ final class RebalancingCalculator
 
         $memory = new MemoryWriter;
         $memory->header($this->header($input, $rates));
+        $memory->header(sprintf(
+            'Método e premissas: %s — preço = K × custos diretos + tributos; K = %s; ICMS embutido nos materiais em 2026 = %s; %s (%s; %s).',
+            $this->rules->methodSource,
+            Format::decimal($m['K'], 4),
+            Format::percent($this->materialsIcms($input)),
+            $this->issBaseLabel($input->issIncludesIbsCbs),
+            $input->issBaseRuleSource ?? 'padrão do Acórdão 3.290/2026',
+            $input->issBaseRuleConfirmed ? 'confirmada pelo município' : 'não confirmada',
+        ));
+
         $memory->section('Antes (2026)');
-        $memory->step('Valor-base do contrato (V): %s.', Format::money($V));
+        $memory->step('Valor-base do contrato (V = P₀): %s.', Format::money($V));
         $memory->step(
             'Regime de PIS/Cofins: %s (%s) — PIS %s + Cofins %s = %s (k).',
             mb_strtolower($regime->label()),
@@ -146,27 +204,32 @@ final class RebalancingCalculator
             Format::percent($this->legacy->cofins($regime)),
             Format::percent($this->legacy->combined($regime)),
         );
-        $memory->step('PIS/Cofins sobre a receita = V × k = %s × %s = %s.', Format::money($V), Format::percent($this->legacy->combined($regime)), Format::money($pisCofinsGross));
-        $nonCumulative
-            ? $memory->step(
-                'Créditos de PIS/Cofins nas aquisições = V × materiais/insumos (%s) × k = %s; PIS/Cofins líquido = %s.',
-                Format::percent($input->materialsShare),
-                Format::money($pisCofinsCredit),
-                Format::money($pisCofins),
-            )
-            : $memory->step('Regime cumulativo: sem créditos de PIS/Cofins; PIS/Cofins líquido = %s.', Format::money($pisCofins));
         $memory->step(
             'ISS = V × base do ISS (%s) × alíquota (%s) = %s.',
             Format::percent($input->issBaseShare),
             Format::percent($input->issRate),
-            Format::money($issBefore),
+            Format::money($m['iss0']),
         );
+        $memory->step('PIS/Cofins sobre o preço sem ISS = (V − ISS) × k = %s.', Format::money($m['pisCofinsGross']));
         $memory->step(
-            'Carga tributária efetiva antes = (PIS/Cofins líquido + ISS) ÷ V = %s (%s do valor).',
-            Format::money($burdenBefore),
-            Format::percent(Decimal::percent(Decimal::div($burdenBefore, $V))),
+            'Custos diretos implícitos no preço: C = V × (1 − ISS) × (1 − k) ÷ (K − créditos) = %s; materiais/insumos = %s dos custos diretos = %s.',
+            Format::money($m['C']),
+            Format::percent($input->materialsShare),
+            Format::money($m['materials']),
         );
-        $memory->step('Receita líquida de tributos da contratada (R₀) = V − carga = %s.', Format::money($netRevenue));
+        $nonCumulative
+            ? $memory->step(
+                'Créditos de PIS/Cofins sobre os materiais sem ICMS = materiais × (1 − %s) × k = %s; PIS/Cofins líquido = %s.',
+                Format::percent($this->materialsIcms($input)),
+                Format::money($m['pisCofinsCredit']),
+                Format::money($m['pisCofins']),
+            )
+            : $memory->step('Regime cumulativo: materiais não geram crédito de PIS/Cofins; PIS/Cofins líquido = %s.', Format::money($m['pisCofins']));
+        $memory->step(
+            'Carga tributária efetiva antes = (ISS + PIS/Cofins líquido) ÷ V = %s (%s do valor).',
+            Format::money($m['burden0']),
+            Format::percent(Decimal::percent(Decimal::div($m['burden0'], $V))),
+        );
 
         $memory->section(sprintf('Depois (%d)', $input->referenceYear));
         $memory->step(
@@ -183,63 +246,57 @@ final class RebalancingCalculator
             Format::percent($rates->effectiveGovernmentRate()),
         );
         $memory->step(
-            'Crédito de IBS/CBS nas aquisições = V × materiais/insumos (%s) × t ÷ (1 + t) = %s (materiais a preço mantido, com IBS/CBS à alíquota cheia embutido).',
-            Format::percent($input->materialsShare),
-            Format::money($credit),
+            'Crédito de IBS/CBS: o material mantém o preço; o PIS/Cofins nele embutido dá lugar ao IBS/CBS, creditável sobre o valor sem ICMS: materiais × (1 − %s) × t ÷ (1 + t) = %s.',
+            Format::percent($this->materialsIcms($input)),
+            Format::money($m['credit']),
         );
+        $memory->step('Valor sem IBS/CBS e sem ISS que preserva K × custos diretos: A₁ = K × C − crédito = %s.', Format::money($m['A1']));
         $memory->step(
-            'ISS no ano: alíquota %s × fator de transição %s, sobre %s do valor sem IBS/CBS (o IBS/CBS não integra a base do ISS) = %s do valor sem IBS/CBS.',
+            'ISS no ano: %s × fator de transição %s × base %s = %s, %s.',
             Format::percent($input->issRate),
             Format::percent($rates->issIcmsFactor),
             Format::percent($input->issBaseShare),
-            Format::percent(Decimal::percent($issAfterRate)),
+            Format::percent(Decimal::percent($m['s1'])),
+            $this->issBaseLabel($input->issIncludesIbsCbs),
         );
         $memory->step(
-            'Valor sem IBS/CBS que preserva R₀: B = (R₀ − crédito) ÷ (1 − ISS) = (%s − %s) ÷ %s = %s.',
-            Format::money($netRevenue),
-            Format::money($credit),
-            Format::decimal($denominator, 6),
-            Format::money($baseTax),
+            'Novo valor, com repasse integral do IBS/CBS ao contratante (LC 214/2025, art. 374, §1º): V₁ = A₁ × %s = %s.',
+            $issFormula,
+            Format::money($m['P1']),
         );
         $memory->step(
-            'Novo valor, com repasse integral do IBS/CBS ao contratante (LC 214/2025, art. 374, §1º): V₁ = B × (1 + tₑ) = %s.',
-            Format::money($valueTax),
+            'Débito de IBS/CBS = A₁ × tₑ = %s; ISS = %s. Carga tributária efetiva depois = (débito − crédito + ISS) ÷ V₁ = %s (%s do valor).',
+            Format::money($m['debit']),
+            Format::money($m['iss1']),
+            Format::money($m['burden1']),
+            Format::percent(Decimal::percent(Decimal::div($m['burden1'], $m['P1']))),
         );
-        $memory->step(
-            'Débito de IBS/CBS = B × tₑ = %s; ISS = %s. Carga tributária efetiva depois = (débito − crédito + ISS) ÷ V₁ = %s (%s do valor).',
-            Format::money($debit),
-            Format::money($issAfter),
-            Format::money($burdenAfter),
-            Format::percent(Decimal::percent(Decimal::div($burdenAfter, $valueTax))),
-        );
-        $memory->step(
-            'Variação tributária = V₁ ÷ V − 1 = %s (%s).',
-            Format::signedPercent($taxVariationPercent),
-            Format::money($taxVariation),
-        );
+        $memory->step('Variação tributária = V₁ ÷ V − 1 = %s (%s).', Format::signedPercent($taxVariationPercent), Format::money($taxVariation));
 
         if ($breakEven !== null) {
             $memory->step(
-                'Ponto de equilíbrio: com %s de materiais/insumos com crédito a variação tributária seria nula; %s.',
+                'Ponto de virada: com %s dos custos diretos em materiais/insumos a variação tributária seria nula; acima disso, %s.',
                 Format::percent($breakEven),
-                Decimal::cmp($this->slope($k, $nonCumulative, $t), '0') < 0
-                    ? 'acima disso, a carga cai'
-                    : 'acima disso, a carga sobe',
+                $nonCumulative ? 'a carga sobe' : 'a carga cai',
             );
         }
 
+        $laborCurrentRegime = null;
+
         if ($workweek !== null) {
+            $laborCurrentRegime = Decimal::round(Decimal::percent(Decimal::div($laborIncrease, $V)), 4);
             $memory->section('Mão de obra (EC 141/2026)');
             $memory->step(
-                'Acréscimo do custo de mão de obra (ΔL), sem crédito de IBS/CBS: %s (jornada %sh → %sh).',
+                'Parcela do preço em mão de obra %s × variação de horas %s = ΔL %s (%s do valor no regime atual).',
+                Format::money($workweek->laborCostBefore),
+                Format::signedPercent($workweek->hoursVariationPercent),
                 Format::money($laborIncrease),
-                Format::decimal($workweek->previousWeeklyHours, 2),
-                Format::decimal($workweek->newWeeklyHours, 2),
+                Format::signedPercent($laborCurrentRegime),
             );
             $memory->step(
-                'Valor sem IBS/CBS que preserva R₀ e cobre ΔL: B\' = (R₀ + ΔL − crédito) ÷ (1 − ISS) = %s; V₁\' = B\' × (1 + tₑ) = %s.',
-                Format::money($base),
-                Format::money($value),
+                'No regime novo, o custo direto adicional (ΔL × (1 − ISS) × (1 − k) ÷ K) recebe o mesmo K, IBS/CBS e ISS: V₁\' = V₁ + ΔL × (1 − ISS) × (1 − k) × %s = %s.',
+                $issFormula,
+                Format::money($m['P1Combined']),
             );
             $memory->step(
                 'Variação combinada = %s (%s): tributária %s + jornada %s.',
@@ -276,18 +333,22 @@ final class RebalancingCalculator
             taxParameterDescription: $rates->description,
             contractValue: Decimal::round($V, 2),
             neutralMargin: $margin,
+            markup: Decimal::round($m['K'], 4),
+            materialsIcmsRate: Decimal::round($this->materialsIcms($input), 4),
+            issIncludesIbsCbs: $input->issIncludesIbsCbs,
             pisCofinsRegime: $regime,
             effectiveGovernmentRate: Decimal::round($rates->effectiveGovernmentRate(), 4),
-            burdenBefore: Decimal::round($burdenBefore, 2),
-            burdenBeforeRate: Decimal::round(Decimal::percent(Decimal::div($burdenBefore, $V)), 4),
-            burdenAfter: Decimal::round($burdenAfter, 2),
-            burdenAfterRate: Decimal::round(Decimal::percent(Decimal::div($burdenAfter, $valueTax)), 4),
-            taxAdjustedValue: Decimal::round($valueTax, 2),
+            burdenBefore: Decimal::round($m['burden0'], 2),
+            burdenBeforeRate: Decimal::round(Decimal::percent(Decimal::div($m['burden0'], $V)), 4),
+            burdenAfter: Decimal::round($m['burden1'], 2),
+            burdenAfterRate: Decimal::round(Decimal::percent(Decimal::div($m['burden1'], $m['P1'])), 4),
+            taxAdjustedValue: Decimal::round($m['P1'], 2),
             taxVariationAmount: Decimal::round($taxVariation, 2),
             taxVariationPercent: $taxVariationPercent,
             laborVariationAmount: $laborVariation === null ? null : Decimal::round($laborVariation, 2),
             laborVariationPercent: $laborVariation === null ? null : Decimal::round(Decimal::percent(Decimal::div($laborVariation, $V)), 4),
-            newValue: Decimal::round($value, 2),
+            laborCurrentRegimePercent: $laborCurrentRegime,
+            newValue: Decimal::round($m['P1Combined'], 2),
             variationAmount: Decimal::round($variation, 2),
             variationPercent: Decimal::round(Decimal::percent(Decimal::div($variation, $V)), 4),
             materialsBreakEven: $breakEven,
@@ -299,33 +360,19 @@ final class RebalancingCalculator
         );
     }
 
-    /**
-     * Materials share (%) at which V₁ = V, i.e. (a₀ + m·slope)·(1 + tₑ) ÷ den = 1,
-     * with a₀ = 1 − k − s·b. Null when there is no sign change within 0–100%.
-     */
-    private function materialsBreakEven(string $k, bool $nonCumulative, string $s, string $b, string $t, string $te, string $denominator): ?string
+    private function markup(RebalancingInput $input): string
     {
-        $slope = $this->slope($k, $nonCumulative, $t);
-
-        if (Decimal::isZero($slope)) {
-            return null;
-        }
-
-        $a0 = Decimal::sub(Decimal::sub('1', $k), Decimal::mul($s, $b));
-        $target = Decimal::div($denominator, Decimal::add('1', $te));
-        $m = Decimal::div(Decimal::sub($target, $a0), $slope);
-
-        if (Decimal::cmp($m, '0') < 0 || Decimal::cmp($m, '1') > 0) {
-            return null;
-        }
-
-        return Decimal::round(Decimal::percent($m), 4);
+        return $input->markup ?? $this->rules->defaultMarkup;
     }
 
-    /** d(R₀ − C)/dm per unit of V: PIS/Cofins credit lost minus IBS/CBS credit gained. */
-    private function slope(string $k, bool $nonCumulative, string $t): string
+    private function materialsIcms(RebalancingInput $input): string
     {
-        return Decimal::sub($nonCumulative ? $k : '0', Decimal::div($t, Decimal::add('1', $t)));
+        return $input->materialsIcmsRate ?? $this->rules->defaultMaterialsIcmsRate;
+    }
+
+    private function issBaseLabel(bool $withIbs): string
+    {
+        return $withIbs ? 'ISS com IBS/CBS na base' : 'ISS sem IBS/CBS na base';
     }
 
     private function direction(string $variationPercent, string $margin): RebalancingDirection
@@ -342,7 +389,7 @@ final class RebalancingCalculator
         return match ($input->taxRegime) {
             TaxRegime::PresumedProfit => PisCofinsRegime::Cumulative,
             TaxRegime::RealProfit => $input->realProfitCumulativeRevenue ? PisCofinsRegime::Cumulative : PisCofinsRegime::NonCumulative,
-            TaxRegime::SimplesNacional, TaxRegime::Mei => throw new InvalidSimulationInput('Simples Nacional/MEI não usa a lógica padrão de PIS/Cofins.'),
+            default => throw new InvalidSimulationInput('Regime sem lógica padrão de PIS/Cofins.'),
         };
     }
 
@@ -391,7 +438,7 @@ final class RebalancingCalculator
             $alerts[] = new RebalancingAlert(
                 'inventory',
                 AlertLevel::Warning,
-                'Fornecimento a partir de estoques adquiridos antes da reforma: esses bens não trazem IBS/CBS destacado, então o crédito adotado (materiais × t ÷ (1 + t)) tende a estar superestimado, e o crédito específico sobre estoques da transição não está modelado. Revise o percentual de materiais com crédito.',
+                'Fornecimento a partir de estoques adquiridos antes da reforma: esses bens não trazem IBS/CBS destacado, então o crédito adotado tende a estar superestimado, e o crédito específico sobre estoques da transição não está modelado. Revise o percentual de materiais com crédito.',
             );
         }
 
@@ -475,6 +522,7 @@ final class RebalancingCalculator
             taxParameterDescription: $rates->description,
             contractValue: Decimal::round($input->contractValue, 2),
             neutralMargin: $margin,
+            issIncludesIbsCbs: $input->issIncludesIbsCbs,
             workweek: $workweek,
             alerts: $alerts,
             assumptions: [],
@@ -499,16 +547,18 @@ final class RebalancingCalculator
     private function assumptions(bool $withLabor): array
     {
         $assumptions = [
-            'Preserva-se a receita líquida de tributos da contratada (valor − tributos sobre a receita): o reequilíbrio recompõe o preço para que ela não ganhe nem perca com a troca de tributos.',
-            'Materiais/insumos mantêm o preço de aquisição; com a reforma, esse preço passa a embutir IBS/CBS à alíquota cheia, integralmente creditável (crédito = materiais × t ÷ (1 + t)). No não cumulativo atual, o mesmo percentual gera crédito de PIS/Cofins.',
-            'O IBS/CBS é cobrado por fora, com o redutor de compras governamentais, e repassado integralmente ao contratante (LC 214/2025, art. 374, §1º); o ISS continua por dentro e não incide sobre o IBS/CBS.',
-            'Em 2026, a CBS (0,9%) e o IBS (0,1%) de teste são compensáveis com PIS/Cofins e não alteram a carga: a base de comparação é PIS/Cofins + ISS.',
-            'IRPJ/CSLL e custos não afetados pela reforma do consumo ficam fora da conta; o ICMS não é modelado (em fornecimento de bens, informe ISS 0% e trate o ICMS à parte).',
+            'Formação de preço do Acórdão 3.290/2026-TCU-Plenário (Apêndice B): preço = K × custos diretos + tributos; o reequilíbrio preserva K × custos diretos (líquidos de créditos).',
+            'O percentual de materiais/insumos é sobre os custos diretos, não sobre o preço.',
+            'Em 2026, o PIS/Cofins incide sobre o preço sem ISS; no não cumulativo, gera crédito sobre os materiais sem ICMS.',
+            'Na reforma, o material mantém o preço: o PIS/Cofins nele embutido dá lugar ao IBS/CBS, creditável à alíquota cheia sobre o valor sem ICMS (o ICMS segue até 2028).',
+            'O IBS/CBS é cobrado por fora, sobre o preço sem ISS, com o redutor de compras governamentais, e repassado integralmente ao contratante (LC 214/2025, art. 374, §1º).',
+            'Em 2026, a CBS (0,9%) e o IBS (0,1%) de teste são compensáveis com PIS/Cofins e não alteram a carga.',
+            'IRPJ/CSLL e custos não afetados pela reforma do consumo ficam fora da conta; o ICMS do próprio contrato (fornecimento de bens) não é modelado.',
             'O resultado é o preço devido ao fornecedor; a parcela de IBS/CBS destinada ao próprio ente contratante não é abatida.',
         ];
 
         if ($withLabor) {
-            $assumptions[] = 'Mão de obra: a cobertura do posto é mantida e o custo cresce na proporção das horas (jornada da CCT ÷ nova jornada), sem redução salarial; mão de obra não gera crédito de IBS/CBS nem de PIS/Cofins.';
+            $assumptions[] = 'Mão de obra: o valor informado é a parcela do preço atribuída à mão de obra (com encargos, K e tributos); a cobertura do posto é mantida e o custo cresce na proporção das horas, sem redução salarial; mão de obra não gera crédito.';
         }
 
         return $assumptions;
@@ -527,7 +577,7 @@ final class RebalancingCalculator
         }
 
         if ($workweek !== null && Decimal::cmp($workweek->laborCostBefore, $input->contractValue) > 0) {
-            throw new InvalidSimulationInput('O custo de mão de obra não pode ser maior que o valor-base do contrato.');
+            throw new InvalidSimulationInput('A parcela de mão de obra não pode ser maior que o valor-base do contrato.');
         }
     }
 }

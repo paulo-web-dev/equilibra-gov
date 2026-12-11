@@ -7,6 +7,7 @@ use App\Domain\Rebalancing\Data\RebalancingRules;
 use App\Domain\Rebalancing\RebalancingCalculator;
 use App\Domain\Workweek\Data\WorkweekRules;
 use App\Domain\Workweek\WorkweekSimulator;
+use App\Services\ImpactSimulator;
 use App\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -30,6 +31,12 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->bind(WorkweekSimulator::class, fn ($app) => new WorkweekSimulator(
             WorkweekRules::fromConfig($app['config']['equilibra.workweek']),
+        ));
+
+        $this->app->bind(ImpactSimulator::class, fn ($app) => new ImpactSimulator(
+            $app->make(RebalancingCalculator::class),
+            $app->make(WorkweekSimulator::class),
+            (bool) $app['config']['equilibra.rebalancing.default_iss_includes_ibs_cbs'],
         ));
     }
 

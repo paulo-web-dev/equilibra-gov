@@ -31,7 +31,7 @@ final readonly class RebalancingInput
         public string $contractValue,
         /** Null = not informed: the engine reports it instead of assuming a regime. */
         public ?TaxRegime $taxRegime,
-        /** % of the value spent on materials/inputs that generate IBS/CBS credit. */
+        /** % of the DIRECT COSTS spent on materials/inputs that generate IBS/CBS credit (not % of the price). */
         public string $materialsShare,
         /** ISS rate (%); 0 when the object is not a service. */
         public string $issRate,
@@ -50,9 +50,19 @@ final readonly class RebalancingInput
         public bool $realProfitCumulativeRevenue = false,
         /** Overrides the configured neutral margin (p.p.). */
         public ?string $neutralMargin = null,
+        /** K = 1 + custos indiretos + lucro (null = default of the Acórdão premises). */
+        public ?string $markup = null,
+        /** ICMS embedded in material purchases in 2026, % (null = default). */
+        public ?string $materialsIcmsRate = null,
+        /** ISS charged on the price including IBS/CBS ("ISS com"), per municipality. */
+        public bool $issIncludesIbsCbs = true,
+        /** The municipal treasury confirmed the ISS base rule. */
+        public bool $issBaseRuleConfirmed = false,
+        /** Where the ISS base rule came from (municipality, default…). */
+        public ?string $issBaseRuleSource = null,
     ) {
         $this->assertMoney($contractValue);
-        $this->assertPercent($materialsShare, 'O percentual de materiais/insumos deve estar entre 0 e 100.', allowZero: true);
+        $this->assertPercent($materialsShare, 'O percentual dos custos diretos em materiais/insumos deve estar entre 0 e 100.', allowZero: true);
         $this->assertPercent($issBaseShare, 'O percentual da base do ISS deve ser maior que 0 e no máximo 100.', allowZero: false);
 
         if (! Decimal::isValid($issRate) || Decimal::cmp($issRate, '0') < 0 || Decimal::cmp($issRate, self::MAX_ISS_RATE) > 0) {
@@ -69,6 +79,14 @@ final readonly class RebalancingInput
 
         if ($neutralMargin !== null && (! Decimal::isValid($neutralMargin) || Decimal::cmp($neutralMargin, '0') < 0)) {
             throw new InvalidSimulationInput('A margem de neutralidade deve ser um número não negativo (pontos percentuais).');
+        }
+
+        if ($markup !== null && (! Decimal::isValid($markup) || Decimal::cmp($markup, '1') < 0)) {
+            throw new InvalidSimulationInput('O fator K (custos indiretos + lucro) deve ser maior ou igual a 1 (ex.: 1.15).');
+        }
+
+        if ($materialsIcmsRate !== null && (! Decimal::isValid($materialsIcmsRate) || Decimal::cmp($materialsIcmsRate, '0') < 0 || Decimal::cmp($materialsIcmsRate, '100') >= 0)) {
+            throw new InvalidSimulationInput('O ICMS embutido nos materiais deve estar entre 0% e menos de 100%.');
         }
 
         if ($optsRegularIbsCbs && $taxRegime?->isSimples() !== true) {

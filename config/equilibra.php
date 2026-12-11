@@ -27,6 +27,19 @@ return [
 
         // Publicação da LC 214/2025: propostas posteriores já deveriam precificar a reforma.
         'reform_publication_date' => '2025-01-16',
+
+        // Formação de preço do Acórdão 3.290/2026-TCU-Plenário, Apêndice B (Tabela B.1).
+        'method_source' => 'Acórdão 3.290/2026-TCU-Plenário, Apêndice B (Tabela B.1)',
+
+        // K = 1 + custos indiretos + lucro, sobre os custos diretos (premissa da Tabela B.1).
+        'default_markup' => '1.15',
+
+        // ICMS médio embutido nas compras de materiais em 2026, % (premissa da Tabela B.1).
+        'materials_icms_rate' => '18',
+
+        // Município sem regra cadastrada: ISS com IBS/CBS na base (coluna padrão da Tabela B.1),
+        // sempre com alerta para confirmar com a Fazenda municipal.
+        'default_iss_includes_ibs_cbs' => true,
     ],
 
     // Weekly working-hour limit (EC 141/2026 — fim da escala 6x1), without salary reduction.

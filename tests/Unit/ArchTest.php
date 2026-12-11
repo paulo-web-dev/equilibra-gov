@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\MunicipalParameter;
 use App\Models\TaxParameter;
 use App\Models\Tenant;
 use App\Models\User;
@@ -12,6 +13,7 @@ arch('business models are tenant-scoped')
         Tenant::class,       // tenancy root
         User::class,         // resolved before the tenant is known (see User docblock)
         TaxParameter::class, // global normative data
+        MunicipalParameter::class, // global per-municipality rules (IBGE code)
     ]);
 
 arch('no debugging leftovers')

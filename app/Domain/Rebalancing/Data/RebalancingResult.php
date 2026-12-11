@@ -35,6 +35,10 @@ final readonly class RebalancingResult
         public string $taxParameterDescription,
         public string $contractValue,
         public string $neutralMargin,
+        /** Premises used: K, ICMS in materials (%), ISS base rule. */
+        public ?string $markup = null,
+        public ?string $materialsIcmsRate = null,
+        public bool $issIncludesIbsCbs = true,
         public ?PisCofinsRegime $pisCofinsRegime = null,
         public ?string $effectiveGovernmentRate = null,
         public ?string $burdenBefore = null,
@@ -48,6 +52,8 @@ final readonly class RebalancingResult
         /** Labor (6x1) part of the combined result; null without labor. */
         public ?string $laborVariationAmount = null,
         public ?string $laborVariationPercent = null,
+        /** Labor increase as % of the price in the current (2026) regime: labor share × hours. */
+        public ?string $laborCurrentRegimePercent = null,
         /** Combined (tax + labor) value; equals $taxAdjustedValue without labor. */
         public ?string $newValue = null,
         public ?string $variationAmount = null,
@@ -96,6 +102,11 @@ final readonly class RebalancingResult
                 'effective_government_rate' => $this->effectiveGovernmentRate,
             ],
             'contract_value' => $this->contractValue,
+            'premises' => [
+                'markup' => $this->markup,
+                'materials_icms_rate' => $this->materialsIcmsRate,
+                'iss_includes_ibs_cbs' => $this->issIncludesIbsCbs,
+            ],
             'pis_cofins_regime' => $this->pisCofinsRegime?->value,
             'burden_before' => ['amount' => $this->burdenBefore, 'rate' => $this->burdenBeforeRate],
             'burden_after' => ['amount' => $this->burdenAfter, 'rate' => $this->burdenAfterRate],
@@ -107,6 +118,7 @@ final readonly class RebalancingResult
             'labor_variation' => [
                 'amount' => $this->laborVariationAmount,
                 'percent' => $this->laborVariationPercent,
+                'current_regime_percent' => $this->laborCurrentRegimePercent,
             ],
             'combined' => [
                 'new_value' => $this->newValue,

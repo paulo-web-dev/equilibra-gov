@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Rebalancing\Data\MunicipalIssRule;
 use App\Domain\Rebalancing\Data\RebalancingInput;
 use App\Domain\Rebalancing\Data\RebalancingResult;
 use App\Domain\Rebalancing\Exceptions\InvalidSimulationInput;
@@ -24,7 +25,7 @@ class SimulateRebalancing extends Command
     protected $signature = 'equilibra:simular
         {--valor= : Valor-base do contrato (saldo, global ou mensal), com ponto decimal. Ex.: 1000000.00}
         {--regime= : Regime da contratada: mei, simples_nacional, lucro_presumido ou lucro_real}
-        {--materiais=0 : % do valor gasto em materiais/insumos que geram crédito}
+        {--materiais=0 : % dos custos diretos em materiais/insumos que geram crédito}
         {--iss=0 : Alíquota do ISS (%)}
         {--base-iss=100 : % do preço que compõe a base do ISS}
         {--ano=2027 : Ano de referência (2027 a 2033)}
@@ -35,7 +36,11 @@ class SimulateRebalancing extends Command
         {--matriz-risco-contratada : Matriz de risco atribui o risco tributário à contratada}
         {--receita-cumulativa : Lucro real com receita no regime cumulativo (art. 10 da Lei 10.833/2003)}
         {--margem= : Margem de neutralidade em pontos percentuais (padrão: config)}
-        {--mao-de-obra= : Custo de mão de obra na mesma base do valor; ativa a simulação 6x1}
+        {--k= : K = 1 + custos indiretos + lucro (padrão: 1.15, Acórdão 3.290/2026)}
+        {--icms-materiais= : ICMS embutido nos materiais em 2026, % (padrão: 18)}
+        {--municipio= : Código IBGE do município (7 dígitos), para a regra da base do ISS}
+        {--iss-sem-ibs-cbs : ISS sem IBS/CBS na base (sobrepõe a regra do município)}
+        {--mao-de-obra= : Parcela do preço em mão de obra, na mesma base do valor; ativa a simulação 6x1}
         {--jornada-cct=44 : Jornada semanal da convenção coletiva (h)}
         {--divisor-cct=220 : Divisor mensal da convenção coletiva (h)}';
 
@@ -53,9 +58,14 @@ class SimulateRebalancing extends Command
     {
         try {
             $scenarios = $this->scenarios();
+            $issRule = $simulator->issRuleFor($this->option('municipio'));
+
+            if ($this->option('iss-sem-ibs-cbs')) {
+                $issRule = new MunicipalIssRule(includesIbsCbs: false, confirmed: false, source: 'informado em --iss-sem-ibs-cbs');
+            }
 
             foreach ($scenarios as $scenario) {
-                $result = $simulator->simulate($this->input($scenario), $this->labor());
+                $result = $simulator->simulate($this->input($scenario, $issRule), $this->labor());
                 $this->render($result);
             }
         } catch (InvalidSimulationInput|InvalidWorkweekInput|MissingTaxParameters|InvalidArgumentException $e) {
@@ -76,7 +86,7 @@ class SimulateRebalancing extends Command
             ?? throw new InvalidArgumentException('Valor inválido para o cenário: use senado, tcu, principal, alternativo ou ambos.');
     }
 
-    private function input(TaxScenario $scenario): RebalancingInput
+    private function input(TaxScenario $scenario, MunicipalIssRule $issRule): RebalancingInput
     {
         $regime = $this->option('regime');
         $taxRegime = $regime === null ? null : (TaxRegime::tryFrom((string) $regime)
@@ -102,6 +112,11 @@ class SimulateRebalancing extends Command
             taxRiskAssignedToContractor: (bool) $this->option('matriz-risco-contratada'),
             realProfitCumulativeRevenue: (bool) $this->option('receita-cumulativa'),
             neutralMargin: $this->option('margem'),
+            markup: $this->option('k'),
+            materialsIcmsRate: $this->option('icms-materiais'),
+            issIncludesIbsCbs: $issRule->includesIbsCbs,
+            issBaseRuleConfirmed: $issRule->confirmed,
+            issBaseRuleSource: $issRule->source,
         );
     }
 
@@ -131,6 +146,7 @@ class SimulateRebalancing extends Command
             $rows = [
                 ['Valor-base', Format::money($r->contractValue)],
                 ['Regime de PIS/Cofins (antes)', $r->pisCofinsRegime->label()],
+                ['Premissas do preço', sprintf('K = %s; ICMS nos materiais %s; %s', Format::decimal($r->markup, 4), Format::percent($r->materialsIcmsRate), $r->issIncludesIbsCbs ? 'ISS com IBS/CBS na base' : 'ISS sem IBS/CBS na base')],
                 ['Alíquota IBS/CBS nas compras governamentais', Format::percent($r->effectiveGovernmentRate)],
                 ['Carga efetiva antes (2026)', sprintf('%s (%s)', Format::money($r->burdenBefore), Format::percent($r->burdenBeforeRate))],
                 ['Carga efetiva depois', sprintf('%s (%s)', Format::money($r->burdenAfter), Format::percent($r->burdenAfterRate))],
@@ -146,12 +162,13 @@ class SimulateRebalancing extends Command
                     Format::signedPercent($r->workweek->hoursVariationPercent),
                     Format::money($r->workweek->costIncrease),
                 )];
-                $rows[] = ['Variação da jornada', sprintf('%s (%s)', Format::signedPercent($r->laborVariationPercent), Format::money($r->laborVariationAmount))];
+                $rows[] = ['Jornada no regime atual', Format::signedPercent($r->laborCurrentRegimePercent)];
+                $rows[] = ['Variação da jornada (regime novo)', sprintf('%s (%s)', Format::signedPercent($r->laborVariationPercent), Format::money($r->laborVariationAmount))];
                 $rows[] = ['Novo valor (combinado)', Format::money($r->newValue)];
                 $rows[] = ['Variação combinada', sprintf('%s (%s)', Format::signedPercent($r->variationPercent), Format::money($r->variationAmount))];
             }
 
-            $rows[] = ['Ponto de equilíbrio (materiais)', $r->materialsBreakEven === null ? '—' : Format::percent($r->materialsBreakEven)];
+            $rows[] = ['Ponto de virada (materiais/custos diretos)', $r->materialsBreakEven === null ? '—' : Format::percent($r->materialsBreakEven)];
             $rows[] = ['Sentido', $r->direction->label()];
             $rows[] = ['Aplicável (arts. 373 a 377)', $r->applicable ? 'Sim' : 'Não — valores de referência'];
 

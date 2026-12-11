@@ -52,6 +52,16 @@ final class RebalancingFixtures
         ], $overrides));
     }
 
+    /**
+     * TCU with 11,3% combined (CBS 11,2% + IBS 0,1%): the reading under which
+     * the compilado reproduces the TCU column. Not the seed — kept to show the
+     * divergence comes from the data, not from the formula.
+     */
+    public static function tcuCombined113(): TaxRates
+    {
+        return self::tcu(['cbsRate' => '11.2000', 'ibsRate' => '0.1000']);
+    }
+
     public static function rates(array $values): TaxRates
     {
         return new TaxRates(
@@ -88,6 +98,9 @@ final class RebalancingFixtures
         return new RebalancingRules(
             neutralMargin: $neutralMargin,
             reformPublicationDate: CarbonImmutable::parse('2025-01-16'),
+            defaultMarkup: '1.15',
+            defaultMaterialsIcmsRate: '18',
+            methodSource: 'Acórdão 3.290/2026-TCU-Plenário, Apêndice B (Tabela B.1)',
         );
     }
 
@@ -114,8 +127,10 @@ final class RebalancingFixtures
     }
 
     /**
-     * Baseline case: R$ 1.000.000,00, lucro presumido, 10% de materiais,
-     * sem ISS, 2027, cenário TCU, proposta anterior à LC 214/2025.
+     * Baseline case (premissas do Acórdão 3.290/2026, Tabela B.1): R$ 1.000.000,00,
+     * lucro presumido, 10% dos custos diretos em materiais, ISS 5% com IBS/CBS
+     * na base, K = 1,15, ICMS 18% nos materiais, 2027, cenário Senado,
+     * proposta anterior à LC 214/2025.
      */
     public static function input(array $overrides = []): RebalancingInput
     {
@@ -123,9 +138,9 @@ final class RebalancingFixtures
             'contractValue' => '1000000.00',
             'taxRegime' => TaxRegime::PresumedProfit,
             'materialsShare' => '10',
-            'issRate' => '0',
+            'issRate' => '5',
             'referenceYear' => 2027,
-            'scenario' => TaxScenario::Alternative,
+            'scenario' => TaxScenario::Primary,
             'proposalDate' => '2024-06-10',
         ], $overrides));
     }
