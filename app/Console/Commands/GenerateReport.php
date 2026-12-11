@@ -129,7 +129,9 @@ class GenerateReport extends Command
             );
         }
 
-        if ($report['workweek'] !== null) {
+        if ($report['workweek']['not_applicable'] ?? null) {
+            $this->line('6x1 — '.$report['workweek']['not_applicable']);
+        } elseif ($report['workweek'] !== null) {
             foreach ($report['workweek']['stages'] as $stage) {
                 $this->line($stage['applies']
                     ? sprintf('6x1 — %s, a partir de %s: saldo %s, horas %s, acréscimo %s (%s do preço)', $stage['legal_source'], F::date($stage['from']), F::money($stage['balance']['amount']), F::percent($stage['hours_variation_percent'], 4, true), F::money($stage['cost_increase'], true), F::percent($stage['price_share_increase_percent'], 2, true))

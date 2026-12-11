@@ -279,3 +279,18 @@ describe('balance reference date', function () {
             ->assertJsonPath('errors.balance_reference_date.0', fn ($m) => str_contains($m, 'data de referência do saldo'));
     });
 });
+
+it('records whether the contractor has an employee in the execution (yes / no / not informed)', function () {
+    $id = $this->postJson('/api/contracts', validContractPayload($this->supplier->id))
+        ->assertCreated()
+        ->assertJsonPath('data.has_employee', null)
+        ->assertJsonPath('data.has_employee_label', 'Não informado')
+        ->json('data.id');
+
+    $this->patchJson("/api/contracts/{$id}", ['has_employee' => true])->assertOk()
+        ->assertJsonPath('data.has_employee', true)->assertJsonPath('data.has_employee_label', 'Sim');
+    $this->patchJson("/api/contracts/{$id}", ['has_employee' => false])->assertOk()
+        ->assertJsonPath('data.has_employee_label', 'Não');
+    $this->patchJson("/api/contracts/{$id}", ['has_employee' => 'talvez'])->assertUnprocessable()
+        ->assertJsonValidationErrors(['has_employee' => 'possui empregado na execução']);
+});

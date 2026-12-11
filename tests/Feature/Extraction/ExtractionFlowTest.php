@@ -56,7 +56,7 @@ describe('extraction', function () {
             ->and($document->input_tokens)->toBe(52000)
             ->and($contract->status)->toBe(ContractStatus::Draft)
             ->and($contract->number)->toBeNull()          // working values live in the fields until review
-            ->and($contract->extractedFields()->count())->toBe(34)
+            ->and($contract->extractedFields()->count())->toBe(35)
             ->and($this->extractor->calls)->toHaveCount(1);
 
         $this->getJson("/api/contract-documents/{$documentId}")
@@ -65,7 +65,7 @@ describe('extraction', function () {
 
         $this->getJson("/api/contracts/{$contract->id}/fields")
             ->assertOk()
-            ->assertJsonCount(34, 'data')
+            ->assertJsonCount(35, 'data')
             ->assertJsonPath('data.0.field', 'number')
             ->assertJsonPath('data.0.label', 'Número do contrato')
             ->assertJsonPath('data.0.value', '015/2024')
@@ -74,8 +74,8 @@ describe('extraction', function () {
             ->assertJsonPath('data.0.ai.page', 2)
             ->assertJsonPath('data.0.ai.document_id', $documentId)
             ->assertJsonPath('data.0.reviewed', false)
-            ->assertJsonPath('data.33.field', 'tax_risk_assigned_to_contractor')
-            ->assertJsonPath('data.33.value', false);   // boolean as JSON boolean
+            ->assertJsonPath('data.34.field', 'tax_risk_assigned_to_contractor')
+            ->assertJsonPath('data.34.value', false);   // boolean as JSON boolean
 
         $balance = collect($this->getJson("/api/contracts/{$contract->id}/fields")->json('data'))->firstWhere('field', 'balance_value');
         expect($balance['value'])->toBeNull()
@@ -198,7 +198,7 @@ describe('review', function () {
 
         $response = $this->postJson("/api/contracts/{$this->contractId}/review")->assertUnprocessable();
 
-        expect($response->json('pending_fields'))->toHaveCount(33)
+        expect($response->json('pending_fields'))->toHaveCount(34)
             ->and($response->json('message'))->toContain('ainda não conferidos');
     });
 

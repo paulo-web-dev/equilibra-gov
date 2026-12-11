@@ -122,6 +122,9 @@
 {{-- 6x1 --}}
 @if ($ww)
 <h2>{{ ++$n }}. Fim da escala 6x1 (EC 141/2026)</h2>
+@if ($ww['not_applicable'] ?? null)
+<p class="box" data-testid="jornada-nao-se-aplica"><strong>{{ \App\Domain\Workweek\EmployeeRequirement::NOT_APPLICABLE }}</strong> {{ trim(\Illuminate\Support\Str::after($ww['not_applicable'], \App\Domain\Workweek\EmployeeRequirement::NOT_APPLICABLE)) }} Possui empregado na execução: {{ match ($ww['has_employee'] ?? null) { true => 'sim', false => 'não', default => 'não informado' } }}. A comprovação está na lista de documentos da recomendação; com empregado, a análise é refeita e calcula a repactuação.</p>
+@else
 <p>Mão de obra: {{ F::percent($ww['labor_share'], 2) }} do preço. Jornada da convenção coletiva: {{ $ww['cct_weekly_hours'] ? F::hours($ww['cct_weekly_hours']).'h' : 'não informada' }}; divisor {{ $ww['cct_monthly_divisor'] ? F::hours($ww['cct_monthly_divisor']) : 'não informado' }}. A cobertura dos postos é mantida, sem redução salarial. O custo de cada etapa incide sobre o saldo a partir da própria data de início, inclusive os dias de 16 a 31/12/2026 na etapa de 42h (o corte em {{ F::date($base['from']) }} vale só para a parte tributária).</p>
 @foreach ($ww['missing'] as $m)<p class="lvl-impeditivo"><strong>Falta:</strong> {{ $m }}</p>@endforeach
 @foreach ($ww['notes'] as $note)<p class="muted">{{ $note }}</p>@endforeach
@@ -151,6 +154,7 @@
 <p class="muted">Saldo de cada etapa: @foreach ($ww['stages'] as $st){{ $st['legal_source'] }}: {{ $st['balance']['calculation'] }} @endforeach</p>
 @endif
 <p><strong>Prazo do aditivo:</strong> até {{ F::date($ww['amendment_deadline']) }} ({{ $ww['amendment_source'] }}). O acréscimo de mão de obra segue a repactuação (Lei 14.133/2021, art. 135), não os arts. 375/376 da LC 214/2025{{ $hasCombined ? '; no regime novo, ele recebe K, IBS/CBS e ISS (linha "Combinado com a jornada")' : '' }}.</p>
+@endif
 @endif
 
 {{-- Dados conferidos --}}

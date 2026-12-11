@@ -48,11 +48,11 @@ it('seeds the Prefeitura and the Câmara de Monções with three reviewed, analy
     });
     expect($recommendation($council, '03/2026')['category'])->toBe('sem_efeito');
 
-    // MEI: no tax rebalancing, but the 6x1 shows (cleaning is labor assignment).
+    // MEI: no tax rebalancing; dedicated labor (cleaning), but no employee informed: no workweek.
     $workweek = app(TenantContext::class)->runAs($council, fn () => app(ContractReportBuilder::class)->build(Contract::where('number', '03/2026')->sole())['workweek']);
-    expect($workweek['stages'][0]['applies'])->toBeTrue()
-        ->and($workweek['stages'][0]['cost_increase'])->toBe('76.19')
-        ->and($workweek['stages'][1]['applies'])->toBeFalse(); // 40h: the term ends on 15/01/2027
+    expect($workweek['has_employee'])->toBeNull()
+        ->and($workweek['stages'])->toBe([])
+        ->and($workweek['not_applicable'])->toStartWith('Jornada não se aplica sem empregado. Contratada MEI, e o contrato não informa');
 
     // Prefeitura: the two fictitious ones, marked as such.
     app(TenantContext::class)->runAs($cityHall, function () {

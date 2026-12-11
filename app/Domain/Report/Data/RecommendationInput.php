@@ -36,5 +36,7 @@ final readonly class RecommendationInput
         public bool $parametersPending = false,
         /** Workweek stages in force during the term: list<array{from: string, hours: string}>. */
         public array $laborStages = [],
+        /** The contract has labor, but the workweek does not apply (MEI/Simples without an employee informed): why. */
+        public ?string $workweekGap = null,
     ) {}
 }

@@ -48,6 +48,6 @@ it('rejects values that do not fit the field, in Portuguese', function (string $
 ]);
 
 it('covers every catalog field with a known type', function () {
-    expect(FieldCatalog::keys())->toHaveCount(34)
+    expect(FieldCatalog::keys())->toHaveCount(35)
         ->each->toBeString();
 });

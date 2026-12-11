@@ -102,6 +102,8 @@ final class FieldCatalog
                 'Jornada semanal em horas usada na planilha ou prevista na convenção coletiva citada (ex.: 44). Escala 12x36 não é jornada semanal: devolva vazio e explique no motivo.'),
             new FieldDefinition('cct_monthly_divisor', 'Divisor mensal de horas', FieldType::Hours,
                 'Divisor mensal de horas usado na planilha (ex.: 220).'),
+            new FieldDefinition('has_employee', 'Possui empregado na execução', FieldType::Boolean,
+                'true se o documento mostrar que a contratada executa o contrato com empregado (planilha com salário e encargos de empregado, posto com empregado registrado, menção a funcionário da contratada). false só se o documento disser que a própria contratada (ex.: o titular do MEI) executa o serviço, sem empregado. Vazio se o documento não tratar disso: nunca presuma pelo porte ou pelo regime.'),
             new FieldDefinition('adjustment_clause', 'Cláusula de reajuste', FieldType::Text,
                 'Resumo da cláusula de reajuste ou repactuação: índice, periodicidade e data-base.'),
             new FieldDefinition('revision_clause', 'Cláusula de revisão / reequilíbrio', FieldType::Text,

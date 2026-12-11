@@ -136,19 +136,79 @@ describe('JSON', function () {
         'proposta posterior a 16/01/2025' => [TaxRegime::RealProfit, '10.0000', '2025-02-03', 'sem_efeito', '-3.5216'],
     ]);
 
-    it('MEI: no effect, with the 6x1 stages still computed', function () {
-        $contract = analyzedContract(['total_value' => '108000.00', 'monthly_value' => '3000.00', 'balance_value' => '39000.00', 'balance_reference_date' => '2027-01-01', 'labor_share' => '80.0000'], TaxRegime::Mei);
+    it('MEI with an employee: no tax effect, 6x1 computed for one employee', function () {
+        $contract = analyzedContract(['total_value' => '108000.00', 'monthly_value' => '3000.00', 'balance_value' => '39000.00', 'balance_reference_date' => '2027-01-01', 'labor_share' => '80.0000', 'has_employee' => true], TaxRegime::Mei);
 
         $report = $this->getJson("/api/contracts/{$contract->id}/report")->json('data');
 
         expect($report['recommendation'])->toMatchArray(['category' => 'sem_efeito', 'actor' => 'ninguem'])
             ->and($report['tax_reform']['years'][0]['scenarios']['principal']['calculable'])->toBeFalse()
+            ->and($report['workweek']['not_applicable'])->toBeNull()
+            ->and($report['workweek']['notes'])->toContain('Contratada MEI com empregado na execução: cálculo para 1 empregado, o máximo que o MEI pode contratar (LC 123/2006, art. 18-C).')
             // 42h stage from 16/12/2026: R$ 39.000,00 + 16/31 × R$ 3.000,00 = R$ 40.548,39; × 80% ÷ 21
             ->and($report['workweek']['stages'][0]['balance']['amount'])->toBe('40548.39')
             ->and($report['workweek']['stages'][0]['cost_increase'])->toBe('1544.70')
             // no combined line (MEI is not calculated): nothing to reconcile
             ->and($report['workweek']['tax_base_reconciliation'])->toBeNull()
-            ->and($report['summary']['impact'])->toEndWith('Jornada 6x1 (etapa de 42h): +3,81% do preço no regime atual.');
+            ->and($report['summary']['impact'])->toEndWith('Jornada 6x1 (etapa de 42h): +3,81% do preço no regime atual.')
+            ->and(collect($report['reviewed_data'])->firstWhere('field', 'has_employee')['display'])->toBe('Sim');
+    });
+
+    it('MEI or Simples without an employee informed: the workweek does not apply and the proof is asked for', function (TaxRegime $regime, ?bool $hasEmployee, string $why) {
+        $contract = analyzedContract(['monthly_value' => '3000.00', 'labor_share' => '80.0000', 'has_employee' => $hasEmployee], $regime);
+
+        $report = $this->getJson("/api/contracts/{$contract->id}/report")->json('data');
+        $documents = $report['recommendation']['documents'];
+
+        expect($report['workweek']['stages'])->toBe([])
+            ->and($report['workweek']['not_applicable'])->toStartWith('Jornada não se aplica sem empregado.')->toContain($why)
+            ->and($report['summary']['impact'])->toEndWith('Jornada 6x1: não se aplica sem empregado.')
+            ->and(collect($documents)->filter(fn ($d) => str_contains($d, 'eSocial ou no CAGED'))->count())->toBe(1)
+            ->and(collect($documents)->contains(fn ($d) => str_contains($d, 'nova jornada')))->toBeFalse()
+            ->and(collect($report['recommendation']['next_steps'])->pluck('action')->implode(' '))
+            ->toContain('comprovação de empregado na execução')->not->toContain('Formalizar o termo aditivo de repactuação da jornada')
+            // "Não informado" is listed as missing for the analysis; "não" is an answer.
+            ->and(collect($report['reviewed_data'])->firstWhere('field', 'has_employee')['missing_for_analysis'] ?? false)->toBe($hasEmployee === null);
+
+        // The analysis records why the workweek was left out (no combined line).
+        $latest = $contract->analyses()->latest('id')->first();
+        expect($latest->inputs['workweek_not_applicable'])->toContain($why)
+            ->and($latest->result['combined']['amount'] ?? null)->toBeNull();
+
+        $this->get("/api/contracts/{$contract->id}/report?format=pdf")->assertOk();
+    })->with([
+        'MEI, não informado' => [TaxRegime::Mei, null, 'Contratada MEI, e o contrato não informa se há empregado'],
+        'MEI, sem empregado' => [TaxRegime::Mei, false, 'Contratada MEI sem empregado na execução'],
+        'Simples, não informado' => [TaxRegime::SimplesNacional, null, 'Contratada do Simples Nacional, e o contrato não informa'],
+        'Simples, sem empregado' => [TaxRegime::SimplesNacional, false, 'Contratada do Simples Nacional sem empregado'],
+    ]);
+
+    it('Simples with an employee and the other regimes keep the workweek calculation', function (TaxRegime $regime, ?bool $hasEmployee) {
+        $contract = analyzedContract(['monthly_value' => '3000.00', 'labor_share' => '80.0000', 'has_employee' => $hasEmployee], $regime);
+
+        $report = $this->getJson("/api/contracts/{$contract->id}/report")->json('data');
+
+        expect($report['workweek']['not_applicable'])->toBeNull()
+            ->and($report['workweek']['stages'][0]['applies'])->toBeTrue()
+            ->and($report['workweek']['notes'])->not->toContain('Contratada MEI com empregado na execução: cálculo para 1 empregado, o máximo que o MEI pode contratar (LC 123/2006, art. 18-C).');
+    })->with([
+        'Simples com empregado' => [TaxRegime::SimplesNacional, true],
+        'lucro real, não informado' => [TaxRegime::RealProfit, null],
+        'lucro presumido, sem empregado' => [TaxRegime::PresumedProfit, false],
+    ]);
+
+    it('names only the workweek stages in force during the term', function () {
+        // Ends on 15/01/2027: only the 42h stage (16/12/2026) falls in the term.
+        $short = analyzedContract(['starts_on' => '2026-01-16', 'ends_on' => '2027-01-15', 'monthly_value' => '3000.00', 'total_value' => '36000.00', 'labor_share' => '80.0000']);
+        $long = analyzedContract(['number' => 'LONGO/2026', 'starts_on' => '2026-01-01', 'ends_on' => '2028-06-30', 'monthly_value' => '3000.00', 'total_value' => '90000.00', 'labor_share' => '80.0000']);
+
+        $text = fn ($c) => collect($this->getJson("/api/contracts/{$c->id}/report")->json('data.recommendation'))->only(['steps', 'documents'])->flatten()->implode(' ');
+
+        expect($text($short))->toContain('até 16/10/2027 (EC 141/2026, art. 9º), para a etapa de 42h.')
+            ->toContain('com a nova jornada (42h), mantida')
+            ->not->toContain('40h')
+            ->and($text($long))->toContain('uma vez para a etapa de 42h e outra para a de 40h.')
+            ->toContain('com a nova jornada (42h e 40h), mantida');
     });
 
     it('missing data: names what is missing', function () {
@@ -231,7 +291,7 @@ describe('PDF', function () {
             'Anexo A — Memória de cálculo, Senado (2027)', 'Anexo B — Memória de cálculo, TCU (2027)', 'Anexo C — Premissas e fontes normativas',
             'Não substitui a análise jurídica', 'Responsável pela análise', 'Nome', 'Cargo', 'Data', 'Assinatura',
         ]],
-        'MEI' => [['balance_value' => '39000.00'], TaxRegime::Mei, ['Sem efeito', 'DAS-MEI', 'Impeditivo:', 'Fim da escala 6x1']],
+        'MEI' => [['balance_value' => '39000.00'], TaxRegime::Mei, ['Sem efeito', 'DAS-MEI', 'Impeditivo:', 'Fim da escala 6x1', 'Jornada não se aplica sem empregado.']],
         'faltam dados' => [['materials_share' => null, 'labor_share' => null], TaxRegime::RealProfit, ['Faltam dados', 'Falta: Percentual dos custos diretos', 'Dados conferidos', 'Falta para a análise']],
     ]);
 

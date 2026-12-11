@@ -12,6 +12,7 @@ use App\Domain\Report\RecommendationEngine;
 use App\Domain\Support\Format;
 use App\Domain\Workweek\Data\WorkweekInput;
 use App\Domain\Workweek\Data\WorkweekRules;
+use App\Domain\Workweek\EmployeeRequirement;
 use App\Domain\Workweek\WorkweekSimulator;
 use App\Enums\AlertLevel;
 use App\Enums\BalanceMethod;
@@ -154,6 +155,7 @@ final class ContractReportBuilder
             balanceAlert: $balance['alert'] ?? null,
             parametersPending: $analyses->contains(fn (Analysis $a) => in_array($a->normative_status, [NormativeStatus::PendingEnactment, NormativeStatus::Estimate], true)),
             laborStages: array_map(fn (array $s) => ['from' => $s['from'], 'hours' => ReportFormat::hours($s['new_weekly_hours'])], $applying),
+            workweekGap: $workweek['not_applicable'] ?? null,
         );
     }
 
@@ -201,7 +203,14 @@ final class ContractReportBuilder
             $missing[] = 'labor_share';
         }
 
-        if ($contract->labor_share !== null && bccomp($contract->labor_share, '0', 4) > 0 && $contract->cct_weekly_hours === null) {
+        $hasLabor = $contract->labor_share !== null && bccomp($contract->labor_share, '0', 4) > 0;
+        $employee = EmployeeRequirement::check($contract->supplier?->tax_regime, $contract->has_employee);
+
+        if (($hasLabor || $contract->hasDedicatedLabor()) && $employee->missing) {
+            $missing[] = 'has_employee';
+        }
+
+        if ($hasLabor && $employee->applies && $contract->cct_weekly_hours === null) {
             $missing[] = 'cct_weekly_hours';
         }
 
@@ -445,7 +454,23 @@ final class ContractReportBuilder
             'stages' => [],
             'missing' => [],
             'notes' => [],
+            'has_employee' => $contract->has_employee,
+            'not_applicable' => null,
         ];
+
+        // MEI / Simples Nacional: the workweek only applies with an employee in the execution.
+        $employee = EmployeeRequirement::check($contract->supplier?->tax_regime, $contract->has_employee);
+
+        if (! $employee->applies) {
+            $section['not_applicable'] = $employee->reason;
+            $section['tax_base_reconciliation'] = null;
+
+            return $section;
+        }
+
+        if ($employee->note !== null) {
+            $section['notes'][] = $employee->note;
+        }
 
         if ($contract->cct_weekly_hours === null) {
             $section['missing'][] = 'Jornada semanal da convenção coletiva (cct_weekly_hours): impacto da escala 6x1 não calculado.';

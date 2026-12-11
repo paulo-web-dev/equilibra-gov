@@ -131,6 +131,8 @@ class DatabaseSeeder extends Seeder
             'labor_share' => '80.0000',
             'cct_weekly_hours' => '44.00',
             'cct_monthly_divisor' => '220.00',
+            // MEI: the workweek is calculated only with an employee (one, at most).
+            'has_employee' => true,
         ]);
 
         $this->analyzeDemoContracts();

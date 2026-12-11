@@ -8,6 +8,7 @@ use App\Domain\Report\Data\ReportRules;
 use App\Domain\Report\Data\ScenarioOutcome;
 use App\Domain\Support\Dates;
 use App\Domain\Support\Format;
+use App\Domain\Workweek\EmployeeRequirement;
 use App\Enums\RebalancingActor;
 use App\Enums\RebalancingDirection;
 use App\Enums\ReportCategory;
@@ -107,7 +108,7 @@ final class RecommendationEngine
     {
         $notes = [];
 
-        if ($in->hasLabor) {
+        if ($in->hasLabor || $in->workweekGap !== null) {
             $notes[] = 'Contratada MEI em serviço com mão de obra: confira a regularidade da contratação — o MEI não pode prestar serviço por cessão ou locação de mão de obra, salvo nas atividades admitidas pela LC 123/2006, art. 18-B, e pela Resolução CGSN 140/2018.';
         }
 
@@ -402,10 +403,15 @@ final class RecommendationEngine
     private function withLabor(RecommendationInput $in, Recommendation $r): Recommendation
     {
         if (! $in->hasLabor) {
-            return $r;
+            return $in->workweekGap === null ? $r : $this->withoutEmployee($in, $r);
         }
 
         $deadline = $this->br($this->rules->laborAmendmentDeadline);
+        // Only the stages in force during the term (the 40h one may start after its end).
+        $hours = array_map(fn (array $s) => $s['hours'].'h', $in->laborStages);
+        $stages = count($hours) > 1
+            ? sprintf('uma vez para a etapa de %s e outra para a de %s', $hours[0], $hours[1])
+            : sprintf('para a etapa de %s', $hours[0] ?? '42h');
         $source = $this->rules->laborAmendmentSource;
         $summary = $r->summary;
         $percent = $in->laborIncreasePercent === null ? null : Format::signedPercent($in->laborIncreasePercent, 2);
@@ -423,13 +429,38 @@ final class RecommendationEngine
             rationale: $r->rationale,
             steps: [
                 ...$r->steps,
-                sprintf('Jornada (fim da escala 6x1): o aumento de mão de obra para manter a cobertura dos postos não entra nos arts. 375/376; segue a repactuação (Lei 14.133/2021, art. 135), com planilha pela nova jornada, formalizada por termo aditivo até %s (%s), uma vez para a etapa de 42h e outra para a de 40h.', $deadline, $source),
+                sprintf('Jornada (fim da escala 6x1): o aumento de mão de obra para manter a cobertura dos postos não entra nos arts. 375/376; segue a repactuação (Lei 14.133/2021, art. 135), com planilha pela nova jornada, formalizada por termo aditivo até %s (%s), %s.', $deadline, $source, $stages),
             ],
             documents: [
                 ...$r->documents,
                 'Convenção coletiva vigente da categoria (jornada semanal e divisor mensal).',
-                'Planilha de custos e formação de preços da mão de obra com a nova jornada (42h e 40h), mantida a cobertura dos postos.',
+                sprintf('Planilha de custos e formação de preços da mão de obra com a nova jornada (%s), mantida a cobertura dos postos.', implode(' e ', $hours)),
             ],
+            priority: $r->priority,
+            priorityReason: $r->priorityReason,
+            notes: $r->notes,
+        );
+    }
+
+    /**
+     * MEI or Simples Nacional with labor but no employee informed: the workweek
+     * is left out, and the information is asked for.
+     */
+    private function withoutEmployee(RecommendationInput $in, Recommendation $r): Recommendation
+    {
+        $summary = $r->summary;
+        $summary['impact'] = rtrim($summary['impact'], '.').'. Jornada 6x1: não se aplica sem empregado.';
+
+        return new Recommendation(
+            category: $r->category,
+            actor: $r->actor,
+            summary: $summary,
+            rationale: $r->rationale,
+            steps: [
+                ...$r->steps,
+                'Jornada (fim da escala 6x1): '.$in->workweekGap.' Confirmar com a contratada se há empregado na execução; havendo, informar no contrato e refazer a análise para calcular a repactuação (Lei 14.133/2021, art. 135).',
+            ],
+            documents: array_values(array_unique([...$r->documents, EmployeeRequirement::DOCUMENT])),
             priority: $r->priority,
             priorityReason: $r->priorityReason,
             notes: $r->notes,
@@ -503,6 +534,8 @@ final class RecommendationEngine
             // Chronological: 42h stage, amendment deadline, 40h stage.
             usort($labor, fn (array $x, array $y) => strcmp((string) $x['due'], (string) $y['due']));
             $steps = [...$steps, ...$labor];
+        } elseif ($in->workweekGap !== null) {
+            $steps[] = $item('Obter da contratada a comprovação de empregado na execução (eSocial ou CAGED); havendo empregado, refazer a análise para calcular a jornada.', null, 'antes das etapas da jornada (EC 141/2026)');
         }
 
         return new Recommendation($r->category, $r->actor, $r->summary, $r->rationale, $r->steps, $r->documents, $r->priority, $r->priorityReason, $r->notes, array_values(array_filter($steps)));
@@ -543,6 +576,7 @@ final class RecommendationEngine
             'proposal_date' => 'Proposta comercial com a data de apresentação (define se o contrato está na LC 214/2025, art. 373, § 1º).',
             'labor_share' => 'Planilha de custos com a parcela de mão de obra no preço.',
             'cct_weekly_hours' => 'Convenção coletiva vigente da categoria (jornada semanal e divisor mensal).',
+            'has_employee' => EmployeeRequirement::DOCUMENT,
         ];
 
         return array_values(array_map(fn (string $f) => $map[$f], array_filter($fields, fn (string $f) => isset($map[$f]))));

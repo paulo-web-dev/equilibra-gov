@@ -34,7 +34,7 @@ final class ContractReview
         'signed_on' => 'signed_on', 'starts_on' => 'starts_on', 'ends_on' => 'ends_on',
         'proposal_date' => 'proposal_date', 'city' => 'city', 'state' => 'state', 'ibge_city_code' => 'ibge_city_code',
         'iss_rate' => 'iss_rate', 'bdi_rate' => 'bdi_rate', 'pis_rate' => 'pis_rate', 'cofins_rate' => 'cofins_rate', 'pis_cofins_rate' => 'pis_cofins_rate', 'cprb_rate' => 'cprb_rate', 'irpj_csll_rate' => 'irpj_csll_rate', 'profit_rate' => 'profit_rate', 'overhead_rate' => 'overhead_rate', 'materials_share' => 'materials_share', 'labor_share' => 'labor_share',
-        'cct_weekly_hours' => 'cct_weekly_hours', 'cct_monthly_divisor' => 'cct_monthly_divisor',
+        'cct_weekly_hours' => 'cct_weekly_hours', 'cct_monthly_divisor' => 'cct_monthly_divisor', 'has_employee' => 'has_employee',
         'adjustment_clause' => 'adjustment_clause', 'revision_clause' => 'revision_clause',
         'risk_matrix_clause' => 'risk_matrix_clause', 'tax_risk_assigned_to_contractor' => 'tax_risk_assigned_to_contractor',
     ];
@@ -120,7 +120,7 @@ final class ContractReview
 
             foreach (self::CONTRACT_COLUMNS as $key => $column) {
                 $value = $values->get($key);
-                $contract->setAttribute($column, $key === 'tax_risk_assigned_to_contractor' && $value !== null ? $value === 'true' : $value);
+                $contract->setAttribute($column, in_array($key, ['tax_risk_assigned_to_contractor', 'has_employee'], true) && $value !== null ? $value === 'true' : $value);
             }
 
             $contract->supplier_id = $supplier->id;

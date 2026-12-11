@@ -24,7 +24,7 @@ final class FieldConsolidator
 
     private const COSTS = [
         'iss_rate', 'bdi_rate', 'pis_rate', 'cofins_rate', 'pis_cofins_rate', 'cprb_rate', 'irpj_csll_rate',
-        'profit_rate', 'overhead_rate', 'materials_share', 'labor_share', 'cct_weekly_hours',
+        'profit_rate', 'overhead_rate', 'materials_share', 'labor_share', 'has_employee', 'cct_weekly_hours',
         'cct_monthly_divisor', 'contractor_tax_regime',
     ];
 

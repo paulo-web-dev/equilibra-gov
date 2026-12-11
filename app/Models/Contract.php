@@ -65,6 +65,7 @@ use InvalidArgumentException;
  * @property string|null $revision_clause
  * @property string|null $risk_matrix_clause
  * @property bool|null $tax_risk_assigned_to_contractor
+ * @property bool|null $has_employee contractor has an employee in the execution (null = not informed)
  * @property Carbon|null $reviewed_at
  * @property int|null $reviewed_by
  * @property array<string, mixed>|null $enrichment
@@ -109,6 +110,7 @@ class Contract extends Model
         'revision_clause',
         'risk_matrix_clause',
         'tax_risk_assigned_to_contractor',
+        'has_employee',
     ];
 
     /** Manually typed contracts are reviewed by definition; drafts are set explicitly. */
@@ -143,6 +145,7 @@ class Contract extends Model
             'cct_weekly_hours' => 'decimal:2',
             'cct_monthly_divisor' => 'decimal:2',
             'tax_risk_assigned_to_contractor' => 'boolean',
+            'has_employee' => 'boolean',
             'enrichment' => 'array',
             'reviewed_at' => 'datetime',
         ];

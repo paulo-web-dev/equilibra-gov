@@ -9,6 +9,7 @@ use App\Domain\Rebalancing\Data\RebalancingInput;
 use App\Domain\Rebalancing\Exceptions\InvalidSimulationInput;
 use App\Domain\Rebalancing\Exceptions\MissingTaxParameters;
 use App\Domain\Workweek\Data\WorkweekInput;
+use App\Domain\Workweek\EmployeeRequirement;
 use App\Domain\Workweek\Exceptions\InvalidWorkweekInput;
 use App\Enums\BalanceMethod;
 use App\Enums\ContractStatus;
@@ -136,6 +137,7 @@ final class ContractAnalyzer
             'tax_risk_assigned_to_contractor' => $contract->tax_risk_assigned_to_contractor,
             'labor_share' => $contract->labor_share,
             'cct_weekly_hours' => $contract->cct_weekly_hours,
+            'has_employee' => $contract->has_employee,
             'cct_monthly_divisor' => $contract->cct_monthly_divisor,
         ];
 
@@ -199,6 +201,19 @@ final class ContractAnalyzer
         if ($contract->labor_share === null || bccomp($contract->labor_share, '0', 4) === 0) {
             if ($contract->hasDedicatedLabor()) {
                 $missing[] = 'Contrato com dedicação exclusiva de mão de obra sem o % do preço em mão de obra (labor_share): impacto da escala 6x1 não calculado.';
+            }
+
+            return null;
+        }
+
+        // MEI / Simples Nacional: only with an employee in the execution.
+        $employee = EmployeeRequirement::check($contract->supplier?->tax_regime, $contract->has_employee);
+
+        if (! $employee->applies) {
+            $inputs['workweek_not_applicable'] = $employee->reason;
+
+            if ($employee->missing) {
+                $missing[] = 'Possui empregado na execução (has_employee): '.$employee->reason;
             }
 
             return null;

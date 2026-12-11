@@ -90,6 +90,7 @@ class ContractRequest extends FormRequest
             'revision_clause' => ['nullable', 'string', 'max:5000'],
             'risk_matrix_clause' => ['nullable', 'string', 'max:5000'],
             'tax_risk_assigned_to_contractor' => ['nullable', 'boolean'],
+            'has_employee' => ['nullable', 'boolean'],
         ];
     }
 

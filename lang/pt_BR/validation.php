@@ -68,6 +68,7 @@ return [
         'risk_matrix_clause' => 'matriz de risco',
         'status' => 'situação',
         'tax_risk_assigned_to_contractor' => 'risco tributário da contratada',
+        'has_employee' => 'possui empregado na execução',
         'type' => 'tipo de documento',
         'value' => 'valor',
         'category' => 'categoria',

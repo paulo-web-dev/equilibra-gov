@@ -56,6 +56,10 @@ class ContractResource extends JsonResource
             'revision_clause' => $this->revision_clause,
             'risk_matrix_clause' => $this->risk_matrix_clause,
             'tax_risk_assigned_to_contractor' => $this->tax_risk_assigned_to_contractor,
+            'has_employee' => $this->has_employee,
+            'has_employee_label' => match ($this->has_employee) {
+                true => 'Sim', false => 'Não', default => 'Não informado'
+            },
             'reviewed_at' => $this->reviewed_at?->toIso8601String(),
             'enrichment' => $this->enrichment,
             'created_at' => $this->created_at?->toIso8601String(),

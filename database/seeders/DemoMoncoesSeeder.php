@@ -117,6 +117,9 @@ class DemoMoncoesSeeder extends Seeder
             'labor_share' => '80.0000',
             'cct_weekly_hours' => '44.00',
             'cct_monthly_divisor' => '220.00',
+            // The contract does not say whether the MEI has an employee: not informed, so the
+            // workweek does not apply until the Câmara confirms it (eSocial/CAGED).
+            'has_employee' => null,
         ]);
     }
 
