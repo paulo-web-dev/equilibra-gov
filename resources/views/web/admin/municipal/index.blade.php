@@ -3,6 +3,7 @@
 @section('content')
 <div class="page-head">
     <div>
+        <p class="eyebrow">Administração</p>
         <h1>Parâmetros municipais</h1>
         <p class="muted">Regra do ISS de cada município: se o IBS/CBS entra ou não na base do ISS. Sem regra cadastrada, o motor usa "ISS com IBS/CBS na base" e alerta para confirmar com a Fazenda municipal.</p>
     </div>
@@ -32,6 +33,6 @@
     </table>
 </div>
 @endif
-<h2>Últimas alterações</h2>
+<h2 class="mb-3 mt-8">Últimas alterações</h2>
 @include('web.admin.history', ['revisions' => $revisions, 'showRecord' => true])
 @endsection

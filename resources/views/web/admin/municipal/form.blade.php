@@ -3,11 +3,11 @@
 @section('content')
 <div class="page-head">
     <div>
-        <p class="muted"><a href="{{ route('admin.municipal.index') }}">Parâmetros municipais</a> ›</p>
+        <p class="eyebrow">Administração · <a href="{{ route('admin.municipal.index') }}">Parâmetros municipais</a></p>
         <h1>{{ $parameter->exists ? $parameter->city.'/'.$parameter->state : 'Nova regra municipal' }}</h1>
     </div>
 </div>
-@error('parameter')<div class="flash bad">{{ $message }}</div>@enderror
+@error('parameter')<div class="alert error" role="alert">{{ $message }}</div>@enderror
 <form class="card" method="POST" action="{{ $parameter->exists ? route('admin.municipal.update', $parameter) : route('admin.municipal.store') }}">
     @csrf
     @if ($parameter->exists) @method('PUT') @endif
@@ -39,7 +39,7 @@
 </form>
 @if ($parameter->exists)
     @include('web.admin.affected', ['affected' => $affected, 'action' => route('admin.municipal.rerun', $parameter)])
-    <h2>Histórico desta regra</h2>
+    <h2 class="mb-3 mt-8">Histórico desta regra</h2>
     @include('web.admin.history', ['revisions' => $revisions])
 @endif
 @endsection

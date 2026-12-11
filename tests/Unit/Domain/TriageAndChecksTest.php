@@ -5,10 +5,10 @@ use App\Domain\Extraction\FieldCatalog;
 use App\Enums\DocumentType;
 use App\Enums\TriageCategory;
 
-it('skips engineering projects, memorials, opinions and session notices only', function () {
+it('skips engineering projects, memorials, opinions, session notices, Equilibra.gov reports and non-procurement documents only', function () {
     $skipped = array_values(array_filter(TriageCategory::cases(), fn ($c) => $c->skip()));
 
-    expect($skipped)->toBe([TriageCategory::EngineeringProject, TriageCategory::Memorial, TriageCategory::Opinion, TriageCategory::SessionNotice])
+    expect($skipped)->toBe([TriageCategory::EngineeringProject, TriageCategory::Memorial, TriageCategory::Opinion, TriageCategory::SessionNotice, TriageCategory::EquilibraReport, TriageCategory::NotProcurement])
         ->and(TriageCategory::Other->skip())->toBeFalse()
         ->and(TriageCategory::Bdi->documentType())->toBe(DocumentType::Bdi)
         ->and(TriageCategory::Memorial->documentType())->toBeNull();

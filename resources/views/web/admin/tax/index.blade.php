@@ -4,6 +4,7 @@
 @section('content')
 <div class="page-head">
     <div>
+        <p class="eyebrow">Administração</p>
         <h1>Parâmetros tributários</h1>
         <p class="muted">Alíquotas de CBS e IBS, redutor de compras governamentais e fator de transição do ISS/ICMS, por cenário e vigência. Valem para todos os órgãos; o motor sempre usa o parâmetro vigente na data. Cada alteração fica registrada.</p>
     </div>
@@ -33,6 +34,6 @@
         </tbody>
     </table>
 </div>
-<h2>Últimas alterações</h2>
+<h2 class="mb-3 mt-8">Últimas alterações</h2>
 @include('web.admin.history', ['revisions' => $revisions, 'showRecord' => true])
 @endsection

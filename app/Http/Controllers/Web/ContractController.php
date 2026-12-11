@@ -2,42 +2,23 @@
 
 namespace App\Http\Controllers\Web;
 
-use App\Enums\ContractStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Contract;
 use App\Services\Contracts\ContractAnalyzer;
 use App\Services\Reports\ContractReportBuilder;
 use App\Support\PdfRenderer;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class ContractController extends Controller
 {
-    public function index(Request $request): View
+    /** Search, filters and pagination live in the ContractsTable component. */
+    public function index(): View
     {
-        $filters = $request->validate([
-            'status' => ['nullable', Rule::enum(ContractStatus::class)],
-            'q' => ['nullable', 'string', 'max:100'],
-        ]);
-
-        $contracts = Contract::query()
-            ->with('supplier')
-            ->withCount('documents')
-            ->when($filters['status'] ?? null, fn (Builder $q, string $s) => $q->where('status', $s))
-            ->when($filters['q'] ?? null, fn (Builder $q, string $term) => $q->where(fn (Builder $w) => $w
-                ->where('number', 'like', "%{$term}%")
-                ->orWhere('object', 'like', "%{$term}%")
-                ->orWhereHas('supplier', fn (Builder $s) => $s->where('legal_name', 'like', "%{$term}%"))))
-            ->orderByDesc('id')
-            ->paginate(20)
-            ->withQueryString();
-
-        return view('web.contracts.index', ['contracts' => $contracts, 'filters' => $filters]);
+        return view('web.contracts.index');
     }
 
     /** Reviewed contract: the report of its latest analysis. A draft goes to the review. */
@@ -57,6 +38,8 @@ class ContractController extends Controller
     public function report(Request $request, Contract $contract, ContractReportBuilder $builder, PdfRenderer $pdf): Response
     {
         $html = view('reports.contract', ['report' => $builder->build($contract)])->render();
+        // Last step of the progress checklist on the dashboard.
+        $request->user()->tenant()->whereNull('first_report_viewed_at')->update(['first_report_viewed_at' => now()]);
 
         if ($request->query('format') !== 'pdf') {
             return response($html);
@@ -77,6 +60,8 @@ class ContractController extends Controller
 
         $analyzer->run($contract->load('supplier'), $request->user());
 
-        return redirect()->route('contracts.show', $contract)->with('status', 'Análise refeita com os parâmetros atuais.');
+        return redirect()->to(route('contracts.show', $contract).'#veredito')
+            ->with('status', 'Análise refeita com os parâmetros atuais.')
+            ->with('just_analyzed', true);
     }
 }

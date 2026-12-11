@@ -10,6 +10,9 @@ final readonly class TriageResult
 
     public const METHOD_PDF = 'pdf_inteiro';
 
+    /** Recognized without the model (a report made by Equilibra.gov itself): no tokens. */
+    public const METHOD_LOCAL = 'reconhecido_sem_ia';
+
     public function __construct(
         public TriageCategory $category,
         /** Title or heading the classification was based on. */

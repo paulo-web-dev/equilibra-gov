@@ -4,14 +4,11 @@ use App\Domain\Extraction\ContractExtractor;
 use App\Domain\Extraction\FieldCatalog;
 use App\Enums\ContractStatus;
 use App\Enums\ExtractionStatus;
-use App\Enums\TaxRegime;
 use App\Models\Contract;
 use App\Models\ContractDocument;
 use App\Models\ExtractedField;
-use App\Models\Supplier;
 use App\Models\Tenant;
 use App\Models\User;
-use App\Services\Contracts\ContractAnalyzer;
 use App\Services\Contracts\DocumentIntake;
 use App\Tenancy\TenantContext;
 use Database\Seeders\TaxParameterSeeder;
@@ -35,39 +32,6 @@ beforeEach(function () {
     $this->tenant = Tenant::factory()->create(['legal_name' => 'Prefeitura Municipal de Teste']);
     $this->user = User::factory()->for($this->tenant)->create(['email' => 'fiscal@teste.gov.test', 'password' => 'segredo-123']);
 });
-
-/** Signs in through the session guard, as the browser does. */
-function signIn(?User $user = null): User
-{
-    $user ??= test()->user;
-    test()->actingAs($user, 'web');
-
-    return $user;
-}
-
-/** A reviewed and analyzed contract of the current tenant (reference cleaning case). */
-function webAnalyzedContract(Tenant $tenant, string $number = '015/2024'): Contract
-{
-    return app(TenantContext::class)->runAs($tenant, function () use ($number) {
-        $contract = Contract::factory()->dedicatedLabor()->for(Supplier::factory()->regime(TaxRegime::RealProfit))->create([
-            'number' => $number,
-            'object' => 'Serviços contínuos de limpeza e conservação',
-            'total_value' => '3000000.00',
-            'monthly_value' => '83333.33',
-            'starts_on' => '2025-01-01',
-            'ends_on' => '2027-12-31',
-            'proposal_date' => '2024-06-10',
-            'iss_rate' => '5.0000',
-            'materials_share' => '10.0000',
-            'labor_share' => '75.0000',
-            'cct_weekly_hours' => '44.00',
-            'cct_monthly_divisor' => '220.00',
-        ]);
-        app(ContractAnalyzer::class)->run($contract);
-
-        return $contract;
-    });
-}
 
 describe('access', function () {
     it('sends guests to the login page', function () {
@@ -143,7 +107,7 @@ describe('portfolio and contract', function () {
         signIn();
 
         $this->post("/contratos/{$contract->id}/analises")
-            ->assertRedirect("/contratos/{$contract->id}")
+            ->assertRedirect("/contratos/{$contract->id}#veredito")
             ->assertSessionHas('status', 'Análise refeita com os parâmetros atuais.');
 
         expect($contract->analyses()->distinct()->count('run_uuid'))->toBe(2);
@@ -206,11 +170,11 @@ describe('upload → review → analysis', function () {
         }
 
         $this->post("/contratos/{$contract->id}/conferir")
-            ->assertRedirect("/contratos/{$contract->id}")
+            ->assertRedirect("/contratos/{$contract->id}#veredito")
             ->assertSessionHas('status', 'Contrato conferido. A análise foi gerada com os parâmetros vigentes.');
 
         expect($contract->refresh()->status)->toBe(ContractStatus::Reviewed)->and($contract->analyses()->count())->toBeGreaterThan(0);
-        $this->get("/contratos/{$contract->id}")->assertOk()->assertSee('Reduzir de ofício')->assertSee('Baixar relatório (PDF)');
+        $this->get("/contratos/{$contract->id}")->assertOk()->assertSee('Reduzir de ofício')->assertSee('Baixar relatório PDF');
         $this->get("/contratos/{$contract->id}/conferencia")->assertRedirect("/contratos/{$contract->id}");
     });
 
@@ -319,8 +283,9 @@ describe('side-by-side review and dashboard cards', function () {
         signIn();
 
         $this->get('/')->assertOk()
-            ->assertSeeInOrder(['Reduzir de ofício', '2 <small class="unit">contratos</small>', 'data-testid="soma-reduzir_de_oficio">−R$ 70.432,72', 'redução somada sobre R$ 1.999.999,92 de saldo'], false)
-            ->assertSeeInOrder(['Aguardar pedido', '0 <small class="unit">contratos</small>', 'data-testid="soma-aguardar_pedido">R$ 0,00'], false);
+            ->assertSeeInOrder(['Impacto a reduzir', 'data-testid="soma-reduzir_de_oficio">−R$ 70.432,72', '2 contratos para reduzir de ofício'], false)
+            ->assertSeeInOrder(['Impacto a aumentar', 'data-testid="soma-aguardar_pedido">R$ 0,00', '0 contratos aguardando pedido'], false)
+            ->assertSee('−R$ 70.432,72 de redução somada sobre R$ 1.999.999,92 de saldo');
     });
 });
 

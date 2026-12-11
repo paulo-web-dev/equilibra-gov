@@ -10,6 +10,7 @@ use App\Jobs\CollectExtractionBatch;
 use App\Models\Contract;
 use App\Models\ContractDocument;
 use App\Services\Extraction\DocumentScreener;
+use App\Support\PdfRenderer;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -31,6 +32,7 @@ beforeEach(function () {
         'parecer' => TriageCategory::Opinion,
         'aviso' => TriageCategory::SessionNotice,
         'bdi' => TriageCategory::Bdi,
+        'curriculo' => TriageCategory::NotProcurement,
     ]);
     app()->instance(DocumentTriage::class, $this->triage);
 
@@ -200,5 +202,44 @@ describe('Batch API in the queue flow', function () {
 
         expect($late->refresh()->extraction_status)->toBe(ExtractionStatus::Failed)
             ->and($late->extraction_error)->toBe('O lote da API do Claude não terminou em 26 h.');
+    });
+});
+
+describe('reports of Equilibra.gov and documents unrelated to procurement', function () {
+    it('recognizes a report made by Equilibra.gov without calling the model, even with the triage off', function () {
+        $report = app(PdfRenderer::class)->render('<p>Qualquer conteúdo</p>');
+        config(['equilibra.triage.enabled' => false]);
+
+        $screening = app(DocumentScreener::class)->screen($report, 'relatorio.pdf');
+
+        expect($screening->skip())->toBeTrue()
+            ->and($screening->result->category)->toBe(TriageCategory::EquilibraReport)
+            ->and($screening->result->method)->toBe('reconhecido_sem_ia')
+            ->and($this->triage->calls)->toBe([]);
+    });
+
+    it('recognizes an older report by the heading of its first page', function () {
+        $pdf = PdfFactory::withText(['EQUILIBRA.GOV · RELATÓRIO DO CONTRATO', 'Contrato 015/2024', str_repeat('Recomendação e rito ', 20)]);
+
+        expect(DocumentScreener::isEquilibraReport($pdf))->toBeTrue()
+            ->and(DocumentScreener::isEquilibraReport(PdfFactory::withText(['CONTRATO Nº 03/2026', str_repeat('Cláusula ', 40)])))->toBeFalse();
+    });
+
+    it('stores the report as skipped, with no cost, and extracts it only on demand', function () {
+        $document = sendFile('relatorio-contrato-015-2024.pdf', content: app(PdfRenderer::class)->render('<h1>Equilibra.gov · Relatório do contrato</h1>'));
+
+        expect($document->refresh()->extraction_status)->toBe(ExtractionStatus::SkippedByTriage)
+            ->and($document->triage_category)->toBe(TriageCategory::EquilibraReport)
+            ->and($document->triage_input_tokens)->toBe(0)
+            ->and(Contract::count())->toBe(0);
+    });
+
+    it('skips a document unrelated to procurement', function () {
+        $document = sendFile('curriculo-joao.pdf');
+
+        expect($document->refresh()->extraction_status)->toBe(ExtractionStatus::SkippedByTriage)
+            ->and($document->triage_category)->toBe(TriageCategory::NotProcurement)
+            ->and(TriageCategory::NotProcurement->skip())->toBeTrue()
+            ->and(TriageCategory::Other->skip())->toBeFalse();
     });
 });

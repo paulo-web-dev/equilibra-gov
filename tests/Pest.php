@@ -1,7 +1,11 @@
 <?php
 
+use App\Enums\TaxRegime;
+use App\Models\Contract;
+use App\Models\Supplier;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Contracts\ContractAnalyzer;
 use App\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -60,4 +64,39 @@ function actingAsTenantUser(?Tenant $tenant = null): User
     app(TenantContext::class)->set($user->tenant_id);
 
     return $user;
+}
+
+/* Web interface helpers (session guard), shared by tests/Feature/Web. */
+
+/** Signs in through the session guard, as the browser does. */
+function signIn(?User $user = null): User
+{
+    $user ??= test()->user;
+    test()->actingAs($user, 'web');
+
+    return $user;
+}
+
+/** A reviewed and analyzed contract of the current tenant (reference cleaning case). */
+function webAnalyzedContract(Tenant $tenant, string $number = '015/2024'): Contract
+{
+    return app(TenantContext::class)->runAs($tenant, function () use ($number) {
+        $contract = Contract::factory()->dedicatedLabor()->for(Supplier::factory()->regime(TaxRegime::RealProfit))->create([
+            'number' => $number,
+            'object' => 'Serviços contínuos de limpeza e conservação',
+            'total_value' => '3000000.00',
+            'monthly_value' => '83333.33',
+            'starts_on' => '2025-01-01',
+            'ends_on' => '2027-12-31',
+            'proposal_date' => '2024-06-10',
+            'iss_rate' => '5.0000',
+            'materials_share' => '10.0000',
+            'labor_share' => '75.0000',
+            'cct_weekly_hours' => '44.00',
+            'cct_monthly_divisor' => '220.00',
+        ]);
+        app(ContractAnalyzer::class)->run($contract);
+
+        return $contract;
+    });
 }

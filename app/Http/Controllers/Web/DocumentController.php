@@ -12,6 +12,7 @@ use App\Jobs\ExtractContractDocument;
 use App\Models\Contract;
 use App\Models\ContractDocument;
 use App\Services\Contracts\DocumentIntake;
+use App\Support\UploadLimits;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -20,17 +21,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DocumentController extends Controller
 {
+    /** The list (and its polling while extractions run) lives in the DocumentsTable component. */
     public function index(): View
     {
-        $documents = ContractDocument::query()->with('contract')->orderByDesc('id')->paginate(25);
-
-        $inProgress = $documents->getCollection()->contains(fn (ContractDocument $d) => in_array(
-            $d->extraction_status,
-            [ExtractionStatus::Pending, ExtractionStatus::Processing, ExtractionStatus::Batched],
-            true,
-        ));
-
-        return view('web.documents.index', ['documents' => $documents, 'inProgress' => $inProgress]);
+        return view('web.documents.index');
     }
 
     public function create(Request $request): View
@@ -39,6 +33,9 @@ class DocumentController extends Controller
             'types' => DocumentType::cases(),
             'drafts' => Contract::query()->where('status', ContractStatus::Draft)->orderByDesc('id')->get(),
             'selectedContract' => $request->integer('contrato') ?: null,
+            'tooLarge' => $request->query('erro') === 'tamanho' ? UploadLimits::tooLargeMessage() : null,
+            'perFileBytes' => UploadLimits::perFileBytes(),
+            'perRequestBytes' => UploadLimits::perRequestBytes(),
         ]);
     }
 

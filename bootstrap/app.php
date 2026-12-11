@@ -2,10 +2,12 @@
 
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\SetCurrentTenant;
+use App\Support\UploadLimits;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
@@ -45,6 +47,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(fn (AuthenticationException $e, Request $request) => $request->is('api/*')
             ? response()->json(['message' => 'Não autenticado.'], 401)
             : null);
+
+        // Upload above post_max_size: a message in Portuguese instead of the bare 413.
+        // The session is not started yet (the size check runs first), so the web
+        // form gets the message through the query string, not a flash.
+        $exceptions->render(fn (PostTooLargeException $e, Request $request) => $request->is('api/*') || $request->expectsJson()
+            ? response()->json(['message' => UploadLimits::tooLargeMessage()], 413)
+            : redirect()->route('documents.create', ['erro' => 'tamanho']));
 
         $exceptions->render(fn (ThrottleRequestsException $e, Request $request) => $request->is('api/*')
             ? response()->json(['message' => 'Muitas tentativas. Aguarde um instante e tente novamente.'], 429, $e->getHeaders())

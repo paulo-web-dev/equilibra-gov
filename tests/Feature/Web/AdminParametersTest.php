@@ -59,7 +59,7 @@ it('is closed to the common profile (403) and to guests', function () {
     $this->put("/admin/parametros-tributarios/{$this->senado->id}", taxPayload($this->senado, ['cbs_rate' => '20']))->assertForbidden();
     expect($this->senado->refresh()->cbs_rate)->toBe('10.4000');
 
-    $this->get('/')->assertOk()->assertDontSee('>Admin<', false);
+    $this->get('/')->assertOk()->assertDontSee('Administração')->assertDontSee(route('admin.tax.index'), false);
 
     auth()->logout();
     $this->get('/admin/parametros-tributarios')->assertRedirect('/entrar');
@@ -67,7 +67,7 @@ it('is closed to the common profile (403) and to guests', function () {
 
 it('edits a tax parameter and records who, when and the previous value', function () {
     $this->actingAs($this->admin, 'web');
-    $this->get('/')->assertSee('>Admin<', false);
+    $this->get('/')->assertSee('Administração')->assertSee(route('admin.tax.index'), false);
     $this->get('/admin/parametros-tributarios')->assertOk()->assertSee('Parâmetros tributários')->assertSee('10,40%');
 
     $this->put("/admin/parametros-tributarios/{$this->senado->id}", taxPayload($this->senado, ['cbs_rate' => '10,5', 'normative_status' => 'vigente']))

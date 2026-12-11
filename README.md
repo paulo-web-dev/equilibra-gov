@@ -38,16 +38,18 @@ php artisan queue:work     # extração por IA dos documentos enviados
 
 Entre com `demo@equilibra.gov.test` / `password` (Prefeitura de demonstração), `demo-camara@equilibra.gov.test` / `password` (Câmara) ou `admin@equilibra.gov.test` / `password` (perfil administrador). Telas:
 
-- **Painel** (`/`): carteira do órgão em 4 grupos (reduzir de ofício, aguardar pedido, sem efeito, faltam dados), ordenada pelo impacto em R$, e a carteira em PDF.
+- **Painel** (`/`): KPIs (contratos cadastrados, analisados, aguardando conferência, impacto a reduzir e a aumentar, economia potencial), gráficos (vereditos, 10 maiores impactos, análises por mês, regimes), "Precisa da sua atenção" com os prazos em contagem regressiva, progresso do órgão e a carteira nos 4 grupos, com a carteira em PDF. No primeiro acesso abre um tour guiado (`?tour=1` reabre).
+- **Contratos** (`/contratos`): busca e filtros por situação e veredito (selo colorido), sem recarregar a página.
+- **Como usar** (`/como-usar`): passo a passo ilustrado e glossário.
 - **Enviar documentos** (`/documentos/enviar`): um ou vários PDFs; os enviados juntos formam um único rascunho (ou se juntam a um rascunho escolhido).
 - **Documentos** (`/documentos`): situação da triagem e da extração, custo, "extrair mesmo assim" para os pulados; a página se atualiza sozinha enquanto há extração em andamento.
 - **Conferência** (`/contratos/{id}/conferencia`): o PDF à esquerda (PDF.js local, em `public/vendor/pdfjs`) e os campos à direita; clicar num campo leva o PDF à página da evidência e destaca o trecho (quando o PDF tem texto). Cor por confiança: verde alta, amarelo média, vermelho baixa. Cada campo com o trecho, a página, a origem e a confiança; corrigir (notação brasileira), confirmar, "não consta", confirmar de uma vez os de confiança alta, refazer as consultas à Receita/IBGE e marcar como conferido (roda a análise).
 - **Admin** (`/admin/parametros-tributarios`, `/admin/parametros-municipais`, só perfil administrador): edição dos parâmetros globais, com histórico (quem, quando, valor anterior) e o botão "Refazer análises afetadas" (todos os órgãos). Perfil: `php artisan equilibra:admin email@exemplo [--remover]`.
-- **Contrato** (`/contratos/{id}`): resumo, próximos passos com a natureza de cada data, documentos e o relatório completo, com o PDF.
+- **Contrato** (`/contratos/{id}`): card grande do veredito (percentual e R$), Senado × TCU lado a lado, jornada 6x1, recomendação, próximos passos com a natureza de cada data, documentos e o relatório completo; botões "Baixar relatório PDF" e "Refazer análise".
 
 Demonstração com Monções-SP: `php artisan db:seed --class=DemoMoncoesSeeder` cria a Prefeitura e a Câmara de Monções (nome, CNPJ e código IBGE públicos) com 3 contratos conferidos e analisados; entre com `prefeitura@moncoes.demo.test` ou `camara@moncoes.demo.test`, senha `password`. O contrato 03/2026 da Câmara (limpeza, MEI) traz os dados do contrato assinado (objeto, R$ 24.000,00 em 12 × R$ 2.000,00, assinatura em 16/01/2026, vigência até 15/01/2027); o % de mão de obra e a jornada de 44h são premissas de demonstração, e como o contrato não diz se o MEI tem empregado, o relatório mostra "jornada não se aplica sem empregado" e pede a comprovação (eSocial/CAGED). Os dois da Prefeitura são fictícios e marcados como demonstração.
 
-Na fila, a extração vai pela Batch API (até 24 h). Para ver o resultado em minutos ao testar pela interface, use `EQUILIBRA_EXTRACTION_BATCH=false` no `.env`. O `composer dev` também roda `npm run dev` (Vite), que a interface não usa: o CSS é estático (`public/css/app.css`), sem etapa de build.
+Na fila, a extração vai pela Batch API (até 24 h). Para ver o resultado em minutos ao testar pela interface, use `EQUILIBRA_EXTRACTION_BATCH=false` no `.env`. Produção não precisa de Node: o CSS compilado, as fontes, os ícones e as bibliotecas (Chart.js, Driver.js, PDF.js) estão no repositório. Para mexer no visual: `npm install`, `npm run build` (copia os arquivos de `node_modules` e compila o CSS) ou `npm run watch:css` (o `composer dev` já roda). Guia de design em `docs/design.md`.
 
 ## API
 

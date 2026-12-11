@@ -6,8 +6,10 @@ use App\Http\Controllers\Web\AuthController;
 use App\Http\Controllers\Web\ContractController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\DocumentController;
+use App\Http\Controllers\Web\GuideController;
 use App\Http\Controllers\Web\ReviewController;
 use Illuminate\Support\Facades\Route;
+use Livewire\Livewire;
 
 /*
 | Web interface (Blade, session auth). Same services as the API; the tenant
@@ -25,6 +27,8 @@ Route::middleware(['auth', 'tenant'])->group(function () {
 
     Route::get('/', DashboardController::class)->name('dashboard');
     Route::get('/carteira.pdf', [DashboardController::class, 'pdf'])->name('portfolio.pdf');
+    Route::get('/como-usar', [GuideController::class, 'help'])->name('help');
+    Route::post('/guia/concluido', [GuideController::class, 'complete'])->name('onboarding.complete');
 
     Route::get('/contratos', [ContractController::class, 'index'])->name('contracts.index');
     Route::get('/contratos/{contract}', [ContractController::class, 'show'])->name('contracts.show');
@@ -60,3 +64,7 @@ Route::middleware(['auth', 'tenant', 'admin'])->prefix('admin')->name('admin.')-
     Route::put('/parametros-municipais/{municipalParameter}', [MunicipalParameterController::class, 'update'])->name('municipal.update');
     Route::post('/parametros-municipais/{municipalParameter}/refazer-analises', [MunicipalParameterController::class, 'rerun'])->name('municipal.rerun');
 });
+
+// Livewire updates run the components' queries: same session and tenant
+// middleware as the pages (without the tenant the scope fails closed).
+Livewire::setUpdateRoute(fn ($handle) => Route::post('/livewire/update', $handle)->middleware(['auth', 'tenant']));

@@ -7,12 +7,12 @@
 @section('content')
 <div class="page-head">
     <div>
-        <p class="muted"><a href="{{ route('admin.tax.index') }}">Parâmetros tributários</a> ›</p>
+        <p class="eyebrow">Administração · <a href="{{ route('admin.tax.index') }}">Parâmetros tributários</a></p>
         <h1>{{ $parameter->exists ? 'Parâmetro #'.$parameter->id : 'Novo parâmetro tributário' }}</h1>
         <p class="muted">Percentuais em pontos percentuais (10,4 = 10,4%). Não pode haver vigências sobrepostas no mesmo cenário.</p>
     </div>
 </div>
-@error('parameter')<div class="flash bad">{{ $message }}</div>@enderror
+@error('parameter')<div class="alert error" role="alert">{{ $message }}</div>@enderror
 <form class="card" method="POST" action="{{ $parameter->exists ? route('admin.tax.update', $parameter) : route('admin.tax.store') }}">
     @csrf
     @if ($parameter->exists) @method('PUT') @endif
@@ -61,7 +61,7 @@
 </form>
 @if ($parameter->exists)
     @include('web.admin.affected', ['affected' => $affected, 'action' => route('admin.tax.rerun', $parameter)])
-    <h2>Histórico deste parâmetro</h2>
+    <h2 class="mb-3 mt-8">Histórico deste parâmetro</h2>
     @include('web.admin.history', ['revisions' => $revisions])
 @endif
 @endsection

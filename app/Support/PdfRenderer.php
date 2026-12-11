@@ -12,6 +12,9 @@ use Dompdf\Options;
  */
 final class PdfRenderer
 {
+    /** PDF Creator: lets the triage recognize (and skip) a report sent back as a document. */
+    public const CREATOR = 'Equilibra.gov';
+
     public function render(string $html, string $orientation = 'portrait'): string
     {
         $cache = storage_path('framework/dompdf');
@@ -34,6 +37,8 @@ final class PdfRenderer
 
         $dompdf = new Dompdf($options);
         $dompdf->loadHtml($html, 'UTF-8');
+        $dompdf->addInfo('Creator', self::CREATOR);
+        $dompdf->addInfo('Producer', self::CREATOR);
         $dompdf->render();
 
         $canvas = $dompdf->getCanvas();

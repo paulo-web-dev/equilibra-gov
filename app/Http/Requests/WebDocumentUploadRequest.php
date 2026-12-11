@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Enums\ContractStatus;
 use App\Enums\DocumentType;
+use App\Support\UploadLimits;
 use App\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
@@ -47,7 +48,8 @@ class WebDocumentUploadRequest extends FormRequest
             'files.max' => 'Envie no máximo 20 arquivos de cada vez.',
             'files.*.mimes' => 'Envie os documentos em PDF.',
             'files.*.mimetypes' => 'Envie os documentos em PDF.',
-            'files.*.max' => 'Cada arquivo pode ter no máximo :max KB.',
+            'files.*.max' => 'O arquivo :position passou do limite de '.UploadLimits::human((int) config('equilibra.extraction.max_upload_kb') * 1024).' por PDF. Divida o documento ou envie uma versão menor.',
+            'files.*.uploaded' => 'Um dos arquivos não chegou inteiro (acima de '.UploadLimits::human(UploadLimits::perFileBytes()).' ou envio interrompido). Tente de novo com um arquivo menor.',
             'contract_id.exists' => 'Rascunho não encontrado.',
         ];
     }

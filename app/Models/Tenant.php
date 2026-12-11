@@ -48,6 +48,7 @@ class Tenant extends Model
             'type' => TenantType::class,
             'subtype' => PublicBodySubtype::class,
             'state' => BrazilianState::class,
+            'first_report_viewed_at' => 'datetime',
         ];
     }
 

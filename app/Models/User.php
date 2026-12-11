@@ -58,6 +58,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'role' => UserRole::class,
+            'onboarded_at' => 'datetime',
         ];
     }
 
@@ -70,6 +71,13 @@ class User extends Authenticatable
     /**
      * @return BelongsTo<Tenant, $this>
      */
+    /** First access: the guided tour of the web interface was never finished nor closed. */
+    public function needsOnboarding(): bool
+    {
+        // A user created in memory (not read back) has no column yet: same as never onboarded.
+        return ($this->attributes['onboarded_at'] ?? null) === null;
+    }
+
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);

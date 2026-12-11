@@ -110,7 +110,9 @@ class ReviewController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return redirect()->route('contracts.show', $contract)
-            ->with('status', 'Contrato conferido. A análise foi gerada com os parâmetros vigentes.');
+        // The contract page opens on the verdict card.
+        return redirect()->to(route('contracts.show', $contract).'#veredito')
+            ->with('status', 'Contrato conferido. A análise foi gerada com os parâmetros vigentes.')
+            ->with('just_analyzed', true);
     }
 }
