@@ -22,15 +22,23 @@ it('reads 1,65 + 7,60 = 9,25% as non-cumulative: lucro real', function () {
         ->and($candidate->detail)->toContain('= 9,25% (alíquota nominal), regime não cumulativo');
 });
 
-it('reads a lower effective non-cumulative rate as lucro real', function (string $pis, string $cofins, string $total) {
-    [$candidate] = BdiRegime::suggest($pis, $cofins, null);
+it('does not suggest a regime between 3,65% and 9,25% (exclusive): possible lucro real with cumulative revenue', function (?string $pis, ?string $cofins, ?string $combined, string $total) {
+    [$candidate, $alerts] = BdiRegime::suggest($pis, $cofins, $combined);
 
-    expect($candidate->regime)->toBe(TaxRegime::RealProfit)
-        ->and($candidate->detail)->toContain("= {$total} (alíquota efetiva, abaixo dos 9,25% nominais pelos créditos)");
+    expect($candidate)->toBeNull()
+        ->and($alerts)->toHaveCount(1)
+        ->and($alerts[0]->code)->toBe('bdi_pis_cofins_ambiguous')
+        ->and($alerts[0]->message)->toContain("= {$total}, entre 3,65% e 9,25%: possível lucro real com receitas no regime cumulativo (art. 10 da Lei 10.833/2003)");
 })->with([
-    ['1.2000', '5.5000', '6,7%'],
-    ['0.8000', '3.0000', '3,8%'],
+    'just above 3,65' => ['0.6600', '3.0000', null, '3,66%'],
+    'effective after credits' => ['1.2000', '5.5000', null, '6,7%'],
+    'just below 9,25' => [null, null, '9.2400', '9,24%'],
 ]);
+
+it('keeps the edges: exactly 3,65% is cumulative and exactly 9,25% non-cumulative', function () {
+    expect(BdiRegime::suggest(null, null, '3.6500')[0]->regime)->toBe(TaxRegime::PresumedProfit)
+        ->and(BdiRegime::suggest(null, null, '9.2500')[0]->regime)->toBe(TaxRegime::RealProfit);
+});
 
 it('accepts PIS + Cofins in a single line', function (string $combined, TaxRegime $expected) {
     [$candidate] = BdiRegime::suggest(null, null, $combined);

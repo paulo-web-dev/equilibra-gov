@@ -14,10 +14,12 @@ use App\Enums\TaxRegime;
  *
  * - 3,65% (0,65 + 3,00) = cumulative → lucro presumido (or lucro real with
  *   revenue that stays cumulative, art. 10 of Lei 10.833/2003);
- * - above 3,65% up to 9,25% (1,65 + 7,60, or a lower effective rate after
- *   credits) = non-cumulative → lucro real;
- * - below 3,65% is ambiguous (a share of the Simples DAS, or a low effective
- *   non-cumulative rate) and above 9,25% is inconsistent: no suggestion.
+ * - 9,25% (1,65 + 7,60) = non-cumulative → lucro real;
+ * - between 3,65% and 9,25% (exclusive) is ambiguous: possibly lucro real
+ *   with part of the revenue still cumulative (art. 10 of Lei 10.833/2003),
+ *   or an effective rate after credits — no suggestion, alert;
+ * - below 3,65% is ambiguous (a share of the Simples DAS) and above 9,25% is
+ *   inconsistent: no suggestion.
  *
  * Always a suggestion (medium confidence), subject to review.
  */
@@ -51,12 +53,15 @@ final class BdiRegime
                 Confidence::Medium), []];
         }
 
-        if (bccomp($total, self::CUMULATIVE, 4) > 0 && bccomp($total, self::NON_CUMULATIVE, 4) <= 0) {
-            $kind = bccomp($total, self::NON_CUMULATIVE, 4) === 0 ? 'alíquota nominal' : 'alíquota efetiva, abaixo dos 9,25% nominais pelos créditos';
-
+        if (bccomp($total, self::NON_CUMULATIVE, 4) === 0) {
             return [new RegimeCandidate(TaxRegime::RealProfit, FieldSource::Bdi,
-                "{$parts} ({$kind}), regime não cumulativo de PIS/Cofins: sugere lucro real",
+                "{$parts} (alíquota nominal), regime não cumulativo de PIS/Cofins: sugere lucro real",
                 Confidence::Medium), []];
+        }
+
+        if (bccomp($total, self::CUMULATIVE, 4) > 0 && bccomp($total, self::NON_CUMULATIVE, 4) < 0) {
+            return [null, [new RebalancingAlert('bdi_pis_cofins_ambiguous', AlertLevel::Info,
+                "{$parts}, entre 3,65% e 9,25%: possível lucro real com receitas no regime cumulativo (art. 10 da Lei 10.833/2003). O regime não foi sugerido pelo BDI: confirme na conferência.")]];
         }
 
         if (bccomp($total, '0', 4) === 0) {
@@ -65,7 +70,7 @@ final class BdiRegime
         }
 
         $why = bccomp($total, self::CUMULATIVE, 4) < 0
-            ? 'abaixo de 3,65%: pode ser a parcela de PIS/Cofins do DAS (Simples Nacional) ou uma alíquota efetiva baixa do regime não cumulativo'
+            ? 'abaixo de 3,65%: pode ser a parcela de PIS/Cofins do DAS (Simples Nacional)'
             : 'acima de 9,25%, o que não corresponde a nenhum regime de PIS/Cofins: confira a planilha';
 
         return [null, [new RebalancingAlert('bdi_pis_cofins_unclear', AlertLevel::Info, "{$parts}, {$why}. O regime não foi sugerido pelo BDI.")]];
