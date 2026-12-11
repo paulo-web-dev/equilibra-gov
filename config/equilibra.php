@@ -110,17 +110,23 @@ return [
     | 373–377 (texto compilado do Planalto).
     */
     'report' => [
-        // Prioritization criterion of the Acórdão 3.290/2026-TCU-Plenário.
+        // Prioritization criterion of the Acórdão 3.290/2026-TCU-Plenário: balance
+        // below R$ 500 mil = low priority; instruction cost = 80 h × R$ 173,88.
+        // Source checked against the acórdão on 2026-12-11.
         'priority_balance_threshold' => '500000.00',
+        'instruction_hours' => '80',
+        'instruction_hourly_cost' => '173.88',
         'instruction_cost' => '13910.40',
         'priority_source' => 'Acórdão 3.290/2026-TCU-Plenário',
+        'priority_source_verified_on' => '2026-12-11',
         // First competence with CBS/IBS effects on the contract price.
         'reform_start' => '2027-01-01',
         // LC 214/2025, art. 376, § 1º: final decision on the contractor's request.
         'decision_days' => 90,
-        // Workweek amendment deadline (EC 141/2026, art. 9º).
+        // Workweek amendment deadline (EC 141/2026, art. 9º). Source checked on 2026-12-11.
         'labor_amendment_deadline' => '2027-10-16',
         'labor_amendment_source' => 'EC 141/2026, art. 9º',
+        'labor_amendment_source_verified_on' => '2026-12-11',
     ],
 
     // Years and scenarios the engine runs when a contract is reviewed (only those with parameters).

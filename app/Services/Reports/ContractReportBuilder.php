@@ -463,14 +463,16 @@ final class ContractReportBuilder
             sprintf('PIS/Cofins em 2026: cumulativo %s + %s (%s); não cumulativo %s + %s (%s).',
                 Format::percent($this->config['legacy_taxes']['cumulative']['pis'], 2), Format::percent($this->config['legacy_taxes']['cumulative']['cofins'], 2), $this->config['legacy_taxes']['cumulative']['source'],
                 Format::percent($this->config['legacy_taxes']['non_cumulative']['pis'], 2), Format::percent($this->config['legacy_taxes']['non_cumulative']['cofins'], 2), $this->config['legacy_taxes']['non_cumulative']['source']),
-            sprintf('Critério de priorização: %s (saldo abaixo de %s = prioridade baixa; custo estimado de instrução de %s por processo).', $this->config['report']['priority_source'], Format::money($this->config['report']['priority_balance_threshold']), Format::money($this->config['report']['instruction_cost'])),
+            sprintf('Critério de priorização: %s (saldo abaixo de %s = prioridade baixa; custo estimado de instrução de %s por processo, %s h × %s; fonte conferida em %s).',
+                $this->config['report']['priority_source'], Format::money($this->config['report']['priority_balance_threshold']), Format::money($this->config['report']['instruction_cost']),
+                $this->config['report']['instruction_hours'], Format::money($this->config['report']['instruction_hourly_cost']), $this->br($this->config['report']['priority_source_verified_on'])),
         ];
 
         if ($labor) {
-            $sources[] = sprintf('Jornada: %s; %s. Aditivo: %s. Repactuação: Lei 14.133/2021, art. 135.',
+            $sources[] = sprintf('Jornada: %s; %s. Aditivo: %s (até %s; fonte conferida em %s). Repactuação: Lei 14.133/2021, art. 135.',
                 $this->config['workweek']['baseline_source'],
                 implode('; ', array_map(fn (array $s) => $s['source'].', a partir de '.$this->br($s['from']), $this->config['workweek']['stages'])),
-                $this->config['report']['labor_amendment_source']);
+                $this->config['report']['labor_amendment_source'], $this->br($this->config['report']['labor_amendment_deadline']), $this->br($this->config['report']['labor_amendment_source_verified_on']));
         }
 
         return ['assumptions' => array_values($assumptions), 'sources' => $sources];
