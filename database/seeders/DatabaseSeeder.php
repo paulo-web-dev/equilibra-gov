@@ -24,7 +24,7 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->call(TaxParameterSeeder::class);
+        $this->call([TaxParameterSeeder::class, MunicipalitySeeder::class]);
 
         if (app()->environment('local')) {
             $this->seedDemoTenant();

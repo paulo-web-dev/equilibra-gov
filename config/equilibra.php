@@ -80,4 +80,19 @@ return [
         'first_year' => 2027,
         'last_year' => 2033,
     ],
+
+    /*
+    | Automatic enrichment of a contract draft after the extraction (no AI):
+    | CNPJ in the Receita registry through BrasilAPI, IBGE code from city + UF.
+    | A failure never breaks the flow: it becomes an alert on the draft.
+    */
+    'enrichment' => [
+        'cnpj' => [
+            'url' => env('EQUILIBRA_BRASILAPI_CNPJ_URL', 'https://brasilapi.com.br/api/cnpj/v1/'),
+            'timeout' => (int) env('EQUILIBRA_BRASILAPI_TIMEOUT', 5),           // seconds, whole request
+            'connect_timeout' => (int) env('EQUILIBRA_BRASILAPI_CONNECT_TIMEOUT', 3),
+            'cache_days' => (int) env('EQUILIBRA_BRASILAPI_CACHE_DAYS', 30),
+        ],
+    ],
+
 ];

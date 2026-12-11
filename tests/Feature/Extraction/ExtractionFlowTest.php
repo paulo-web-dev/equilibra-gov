@@ -12,6 +12,7 @@ use App\Models\Supplier;
 use App\Models\Tenant;
 use Database\Seeders\TaxParameterSeeder;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\BrasilApiFake;
 use Tests\Support\FakeContractExtractor;
 
 /*
@@ -23,6 +24,7 @@ use Tests\Support\FakeContractExtractor;
 beforeEach(function () {
     Storage::fake('local');
     $this->seed(TaxParameterSeeder::class);
+    BrasilApiFake::answer(BrasilApiFake::company()); // not Simples: the regime read by the AI stays
     $this->user = actingAsTenantUser();
     $this->extractor = FakeContractExtractor::with();
     app()->instance(ContractExtractor::class, $this->extractor);
@@ -140,14 +142,19 @@ describe('review', function () {
             ->assertJsonPath('data.corrected', true)
             ->assertJsonPath('data.reviewed', true)
             ->assertJsonPath('data.reviewed_by.id', $this->user->id)
-            ->assertJsonPath('data.revisions.0.previous_value', '10.0000')
-            ->assertJsonPath('data.revisions.0.new_value', '12.5000')
-            ->assertJsonPath('data.revisions.0.user_id', $this->user->id);
+            ->assertJsonPath('data.source', 'usuario')
+            ->assertJsonPath('data.revisions.0.source', 'ia')
+            ->assertJsonPath('data.revisions.0.user_id', null)
+            ->assertJsonPath('data.revisions.0.new_value', '10.0000')
+            ->assertJsonPath('data.revisions.1.source', 'usuario')
+            ->assertJsonPath('data.revisions.1.previous_value', '10.0000')
+            ->assertJsonPath('data.revisions.1.new_value', '12.5000')
+            ->assertJsonPath('data.revisions.1.user_id', $this->user->id);
 
-        // Back to the AI value: still reviewed, no longer "corrected", two revisions.
+        // Back to the AI value: still reviewed, no longer "corrected", one more entry.
         $this->patchJson("/api/contracts/{$this->contractId}/fields/materials_share", ['value' => '10'])
             ->assertJsonPath('data.corrected', false)
-            ->assertJsonCount(2, 'data.revisions');
+            ->assertJsonCount(3, 'data.revisions');
     });
 
     it('confirms a value without creating a revision', function () {
@@ -156,7 +163,7 @@ describe('review', function () {
             ->assertJsonPath('data.reviewed', true)
             ->assertJsonPath('data.corrected', false);
 
-        expect(ExtractedFieldRevision::count())->toBe(0);
+        expect(ExtractedFieldRevision::where('source', 'usuario')->count())->toBe(0);
     });
 
     it('accepts null as "not in the contract" and booleans as JSON booleans', function () {

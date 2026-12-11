@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
+use App\Enums\FieldSource;
 use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * Audit trail of a field: who changed it, from what, to what. Append-only.
+ * Audit trail of a field: where the value came from (IA, Receita, IBGE or a
+ * user), from what, to what, and who (null for automatic sources). Append-only.
  *
  * @property int $id
  * @property int $tenant_id
@@ -16,6 +18,8 @@ use Illuminate\Support\Carbon;
  * @property int|null $user_id
  * @property string|null $previous_value
  * @property string|null $new_value
+ * @property FieldSource $source
+ * @property string|null $source_detail
  * @property Carbon $created_at
  */
 class ExtractedFieldRevision extends Model
@@ -24,7 +28,12 @@ class ExtractedFieldRevision extends Model
 
     public const UPDATED_AT = null;
 
-    protected $fillable = ['extracted_field_id', 'user_id', 'previous_value', 'new_value'];
+    protected $fillable = ['extracted_field_id', 'user_id', 'previous_value', 'new_value', 'source', 'source_detail'];
+
+    protected function casts(): array
+    {
+        return ['source' => FieldSource::class];
+    }
 
     /**
      * @return BelongsTo<User, $this>

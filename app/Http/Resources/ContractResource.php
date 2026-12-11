@@ -48,6 +48,7 @@ class ContractResource extends JsonResource
             'risk_matrix_clause' => $this->risk_matrix_clause,
             'tax_risk_assigned_to_contractor' => $this->tax_risk_assigned_to_contractor,
             'reviewed_at' => $this->reviewed_at?->toIso8601String(),
+            'enrichment' => $this->enrichment,
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

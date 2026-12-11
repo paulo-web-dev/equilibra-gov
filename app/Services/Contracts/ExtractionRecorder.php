@@ -5,9 +5,11 @@ namespace App\Services\Contracts;
 use App\Domain\Extraction\Data\ExtractionResult;
 use App\Enums\ContractStatus;
 use App\Enums\ExtractionStatus;
+use App\Enums\FieldSource;
 use App\Models\Contract;
 use App\Models\ContractDocument;
 use App\Models\ExtractedField;
+use App\Models\ExtractedFieldRevision;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -48,10 +50,26 @@ final class ExtractionRecorder
                     'ai_reason' => $extracted->reason,
                 ];
 
+                $origin = ['source' => FieldSource::Ai, 'source_detail' => self::detail($document, $extracted->page)];
+
                 if ($field === null) {
-                    ExtractedField::create(['contract_id' => $contract->id, 'field' => $key, 'value' => $extracted->value, ...$evidence]);
+                    $field = ExtractedField::create(['contract_id' => $contract->id, 'field' => $key, 'value' => $extracted->value, ...$evidence, ...$origin]);
+                    $previous = null;
                 } elseif (! $field->isReviewed() && $field->value === null && $extracted->found()) {
-                    $field->update(['value' => $extracted->value, ...$evidence]);
+                    $previous = $field->value;
+                    $field->update(['value' => $extracted->value, ...$evidence, ...$origin]);
+                } else {
+                    continue;
+                }
+
+                if ($extracted->found()) {
+                    ExtractedFieldRevision::create([
+                        'extracted_field_id' => $field->id,
+                        'user_id' => null,
+                        'previous_value' => $previous,
+                        'new_value' => $extracted->value,
+                        ...$origin,
+                    ]);
                 }
             }
 
@@ -68,5 +86,10 @@ final class ExtractionRecorder
 
             return $contract;
         });
+    }
+
+    private static function detail(ContractDocument $document, ?int $page): string
+    {
+        return "Documento \"{$document->original_name}\" ({$document->type->label()})".($page === null ? '' : ", p. {$page}");
     }
 }

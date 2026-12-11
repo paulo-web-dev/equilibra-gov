@@ -58,6 +58,7 @@ use InvalidArgumentException;
  * @property bool|null $tax_risk_assigned_to_contractor
  * @property Carbon|null $reviewed_at
  * @property int|null $reviewed_by
+ * @property array<string, mixed>|null $enrichment
  */
 class Contract extends Model
 {
@@ -115,6 +116,7 @@ class Contract extends Model
             'cct_weekly_hours' => 'decimal:2',
             'cct_monthly_divisor' => 'decimal:2',
             'tax_risk_assigned_to_contractor' => 'boolean',
+            'enrichment' => 'array',
             'reviewed_at' => 'datetime',
         ];
     }

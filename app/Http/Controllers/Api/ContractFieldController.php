@@ -6,6 +6,7 @@ use App\Domain\Extraction\FieldCatalog;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ExtractedFieldResource;
 use App\Models\Contract;
+use App\Services\Contracts\ContractEnricher;
 use App\Services\Contracts\ContractReview;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -23,7 +24,10 @@ class ContractFieldController extends Controller
             ->sortBy(fn ($f) => $order[$f->field] ?? PHP_INT_MAX)
             ->values();
 
-        return ExtractedFieldResource::collection($fields);
+        return ExtractedFieldResource::collection($fields)->additional(['meta' => [
+            'alerts' => ContractEnricher::alerts($contract->enrichment),
+            'enrichment' => $contract->enrichment,
+        ]]);
     }
 
     /**

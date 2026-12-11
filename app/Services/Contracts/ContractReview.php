@@ -6,6 +6,7 @@ use App\Domain\Extraction\Exceptions\InvalidFieldValue;
 use App\Domain\Extraction\FieldCatalog;
 use App\Domain\Extraction\FieldNormalizer;
 use App\Enums\ContractStatus;
+use App\Enums\FieldSource;
 use App\Exceptions\BusinessRuleViolation;
 use App\Models\Analysis;
 use App\Models\Contract;
@@ -38,11 +39,19 @@ final class ContractReview
         'risk_matrix_clause' => 'risk_matrix_clause', 'tax_risk_assigned_to_contractor' => 'tax_risk_assigned_to_contractor',
     ];
 
-    public function __construct(private readonly ContractAnalyzer $analyzer) {}
+    /** Fields whose change re-runs an enrichment step. */
+    private const ENRICHMENT_INPUTS = ['contractor_cnpj' => 'cnpj', 'city' => 'ibge', 'state' => 'ibge'];
+
+    public function __construct(
+        private readonly ContractAnalyzer $analyzer,
+        private readonly ContractEnricher $enricher,
+    ) {}
 
     /**
      * Confirms the current value ($changeValue = false) or sets a new one
-     * (null = "not in the contract"). Every change is recorded.
+     * (null = "not in the contract"). Every change is recorded with origin
+     * "usuario". Changing the CNPJ, the city or the UF re-runs the matching
+     * enrichment step for the fields that are still unreviewed.
      */
     public function reviewField(ExtractedField $field, User $user, bool $changeValue, ?string $newValue = null): ExtractedField
     {
@@ -56,25 +65,37 @@ final class ContractReview
             }
         }
 
-        return DB::transaction(function () use ($field, $user, $changeValue, $newValue) {
-            if ($changeValue && $newValue !== $field->value) {
+        $changed = $changeValue && $newValue !== $field->value;
+
+        $field = DB::transaction(function () use ($field, $user, $changed, $newValue) {
+            if ($changed) {
                 ExtractedFieldRevision::create([
                     'extracted_field_id' => $field->id,
                     'user_id' => $user->id,
                     'previous_value' => $field->value,
                     'new_value' => $newValue,
+                    'source' => FieldSource::User,
+                    'source_detail' => "Alterado por {$user->name}",
                 ]);
 
                 $field->value = $newValue;
+                $field->source = FieldSource::User;
+                $field->source_detail = "Alterado por {$user->name}";
             }
 
-            $field->corrected = $field->value !== $field->ai_value;
+            $field->corrected = $field->source === FieldSource::User && $field->value !== $field->automaticValue();
             $field->reviewed_at = now();
             $field->reviewed_by = $user->id;
             $field->save();
 
             return $field;
         });
+
+        if ($changed && isset(self::ENRICHMENT_INPUTS[$field->field])) {
+            $this->enricher->enrich($field->contract, [self::ENRICHMENT_INPUTS[$field->field]]);
+        }
+
+        return $field;
     }
 
     /**

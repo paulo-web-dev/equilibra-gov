@@ -24,6 +24,9 @@ class ExtractedFieldResource extends JsonResource
             'type' => $definition->type->value,
             'choices' => $definition->choices === [] ? null : $definition->choices,
             'value' => ExtractedField::present($definition, $this->value),
+            'source' => $this->source->value,
+            'source_label' => $this->source->label(),
+            'source_detail' => $this->source_detail,
             'ai' => [
                 'value' => ExtractedField::present($definition, $this->ai_value),
                 'raw_value' => $this->ai_raw_value,
@@ -39,6 +42,9 @@ class ExtractedFieldResource extends JsonResource
             'reviewed_at' => $this->reviewed_at?->toIso8601String(),
             'reviewed_by' => $this->whenLoaded('reviewer', fn () => $this->reviewer ? ['id' => $this->reviewer->id, 'name' => $this->reviewer->name] : null),
             'revisions' => $this->whenLoaded('revisions', fn () => $this->revisions->map(fn ($r) => [
+                'source' => $r->source->value,
+                'source_label' => $r->source->label(),
+                'source_detail' => $r->source_detail,
                 'user_id' => $r->user_id,
                 'previous_value' => ExtractedField::present($definition, $r->previous_value),
                 'new_value' => ExtractedField::present($definition, $r->new_value),

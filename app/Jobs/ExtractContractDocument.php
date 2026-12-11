@@ -8,6 +8,7 @@ use App\Domain\Extraction\Exceptions\ExtractionFailed;
 use App\Enums\ContractStatus;
 use App\Enums\ExtractionStatus;
 use App\Models\ContractDocument;
+use App\Services\Contracts\ContractEnricher;
 use App\Services\Contracts\ExtractionRecorder;
 use App\Tenancy\TenantContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -16,7 +17,8 @@ use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 /**
- * Extracts the data of one uploaded document and records the contract draft.
+ * Extracts the data of one uploaded document, records the contract draft and
+ * enriches it (Receita via BrasilAPI, IBGE) — the enrichment never fails the job.
  *
  * Carries ids, not models: restoring a tenant-scoped model happens before the
  * tenant is in context and would fail closed. The SDK already retries
@@ -36,9 +38,9 @@ class ExtractContractDocument implements ShouldQueue
         public readonly int $documentId,
     ) {}
 
-    public function handle(TenantContext $tenants, ContractExtractor $extractor, ExtractionRecorder $recorder): void
+    public function handle(TenantContext $tenants, ContractExtractor $extractor, ExtractionRecorder $recorder, ContractEnricher $enricher): void
     {
-        $tenants->runAs($this->tenantId, function () use ($extractor, $recorder) {
+        $tenants->runAs($this->tenantId, function () use ($extractor, $recorder, $enricher) {
             $document = ContractDocument::query()->with('contract')->find($this->documentId);
 
             if ($document === null || $document->extraction_status === ExtractionStatus::Completed) {
@@ -64,7 +66,9 @@ class ExtractContractDocument implements ShouldQueue
                 return;
             }
 
-            $recorder->record($document, $result);
+            $contract = $recorder->record($document, $result);
+
+            $enricher->enrich($contract); // catches its own failures (they become alerts)
         });
     }
 

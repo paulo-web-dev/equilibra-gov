@@ -6,6 +6,7 @@ use App\Domain\Extraction\Data\FieldDefinition;
 use App\Domain\Extraction\Data\FieldType;
 use App\Domain\Extraction\FieldCatalog;
 use App\Enums\Confidence;
+use App\Enums\FieldSource;
 use App\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,7 +15,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * A field of a contract draft: the AI answer (ai_*, never changed after the
- * extraction) and the working value after human review.
+ * extraction) and the working value, with its origin (IA, Receita, IBGE or
+ * user). Every change of value or origin goes to the revisions.
  *
  * @property int $id
  * @property int $tenant_id
@@ -28,6 +30,8 @@ use Illuminate\Support\Carbon;
  * @property int|null $ai_page
  * @property string|null $ai_reason
  * @property string|null $value
+ * @property FieldSource $source
+ * @property string|null $source_detail
  * @property bool $corrected
  * @property Carbon|null $reviewed_at
  * @property int|null $reviewed_by
@@ -47,6 +51,8 @@ class ExtractedField extends Model
         'ai_page',
         'ai_reason',
         'value',
+        'source',
+        'source_detail',
         'corrected',
         'reviewed_at',
         'reviewed_by',
@@ -56,6 +62,7 @@ class ExtractedField extends Model
     {
         return [
             'ai_confidence' => Confidence::class,
+            'source' => FieldSource::class,
             'ai_page' => 'integer',
             'corrected' => 'boolean',
             'reviewed_at' => 'datetime',
@@ -70,6 +77,17 @@ class ExtractedField extends Model
     public function isReviewed(): bool
     {
         return $this->reviewed_at !== null;
+    }
+
+    /**
+     * The latest value proposed automatically (IA, Receita or IBGE): what a
+     * user change is compared with to tell whether the field was corrected.
+     */
+    public function automaticValue(): ?string
+    {
+        $revision = $this->revisions()->where('source', '!=', FieldSource::User->value)->reorder()->latest('id')->first();
+
+        return $revision === null ? $this->ai_value : $revision->new_value;
     }
 
     /** Value as it goes to the API: booleans as JSON booleans, everything else as string. */
@@ -111,6 +129,6 @@ class ExtractedField extends Model
      */
     public function revisions(): HasMany
     {
-        return $this->hasMany(ExtractedFieldRevision::class);
+        return $this->hasMany(ExtractedFieldRevision::class)->orderBy('id');
     }
 }

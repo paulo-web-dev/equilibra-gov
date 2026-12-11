@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AccessTokenController;
 use App\Http\Controllers\Api\ContractAnalysisController;
 use App\Http\Controllers\Api\ContractController;
 use App\Http\Controllers\Api\ContractDocumentController;
+use App\Http\Controllers\Api\ContractEnrichmentController;
 use App\Http\Controllers\Api\ContractFieldController;
 use App\Http\Controllers\Api\ContractReviewController;
 use App\Http\Controllers\Api\SupplierController;
@@ -37,6 +38,7 @@ Route::middleware(['auth:sanctum', 'tenant'])->name('api.')->group(function () {
 
     Route::get('/contracts/{contract}/fields', [ContractFieldController::class, 'index'])->name('contracts.fields.index');
     Route::patch('/contracts/{contract}/fields/{field}', [ContractFieldController::class, 'update'])->name('contracts.fields.update');
+    Route::post('/contracts/{contract}/enrich', ContractEnrichmentController::class)->name('contracts.enrich');
     Route::post('/contracts/{contract}/review', ContractReviewController::class)->name('contracts.review');
     Route::get('/contracts/{contract}/analyses', [ContractAnalysisController::class, 'index'])->name('contracts.analyses.index');
     Route::post('/contracts/{contract}/analyses', [ContractAnalysisController::class, 'store'])->name('contracts.analyses.store');

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use Anthropic\Client as AnthropicClient;
+use App\Domain\Enrichment\CompanyRegistry;
 use App\Domain\Extraction\ClaudeContractExtractor;
 use App\Domain\Extraction\ContractExtractor;
 use App\Domain\Rebalancing\Data\LegacyTaxRates;
@@ -12,10 +13,12 @@ use App\Domain\Workweek\Data\WorkweekRules;
 use App\Domain\Workweek\WorkweekSimulator;
 use App\Services\Contracts\ContractAnalyzer;
 use App\Services\Contracts\DocumentIntake;
+use App\Services\Enrichment\BrasilApiCompanyRegistry;
 use App\Services\ImpactSimulator;
 use App\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -53,6 +56,15 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(DocumentIntake::class, fn ($app) => new DocumentIntake(
             $app['config']['equilibra.extraction.disk'],
             $app['config']['equilibra.extraction.queue'],
+        ));
+
+        $this->app->bind(CompanyRegistry::class, fn ($app) => new BrasilApiCompanyRegistry(
+            $app->make(HttpFactory::class),
+            $app->make('cache')->store(),
+            $app['config']['equilibra.enrichment.cnpj.url'],
+            $app['config']['equilibra.enrichment.cnpj.timeout'],
+            $app['config']['equilibra.enrichment.cnpj.connect_timeout'],
+            $app['config']['equilibra.enrichment.cnpj.cache_days'],
         ));
 
         // Built lazily: the API client is only created when an extraction runs.

@@ -36,6 +36,7 @@ Se um cálculo não consegue sustentar a carga efetiva por falta de dado, ele de
 - **Testes**: Pest 3 (`tests/Feature` usa `RefreshDatabase`; `tests/Unit` é puro), incluindo testes de arquitetura (`tests/Unit/ArchTest.php`)
 - **Estilo**: Laravel Pint (`vendor/bin/pint`)
 - **IA**: SDK oficial `anthropic-ai/sdk` (PHP), só dentro de `ClaudeContractExtractor`; fila no driver `database` (`php artisan queue:work`)
+- **Serviços externos sem IA**: BrasilAPI (CNPJ), pelo HTTP client do Laravel, só dentro de `BrasilApiCompanyRegistry`
 
 ### Ambiente local (Windows desta máquina)
 
@@ -75,10 +76,11 @@ O Composer global (2.2.3) é antigo; prefira um `composer.phar` atual rodando co
   - Jobs, comandos e seeders: `app(TenantContext::class)->runAs($tenant, fn () => ...)`.
 - Bypass só explícito e para tarefa de plataforma: `Model::withoutGlobalScope(TenantScope::class)`. Nunca usar `DB::table()` em tabela de negócio.
 - `User` **não** tem escopo global (a autenticação precisa achá-lo antes de saber o tenant). Em código de tenant, listar usuários via `$tenant->users()`.
-- Guardrails automáticos: `TenancyGuardrailsTest` falha se surgir tabela sem `tenant_id` fora da lista de exceções; `ArchTest` falha se um model em `App\Models` não usar `BelongsToTenant` (exceções: `Tenant`, `User`, `TaxParameter`, `MunicipalParameter`). Adicionar exceção é decisão de revisão, não de conveniência.
+- Guardrails automáticos: `TenancyGuardrailsTest` falha se surgir tabela sem `tenant_id` fora da lista de exceções; `ArchTest` falha se um model em `App\Models` não usar `BelongsToTenant` (exceções: `Tenant`, `User`, `TaxParameter`, `MunicipalParameter`, `Municipality`). Adicionar exceção é decisão de revisão, não de conveniência.
 - Exceções aprovadas (dado global de referência, sem `tenant_id`, sem escopo de tenant):
   - `parametros_tributarios` (`TaxParameter`): alíquotas e redutores por vigência e cenário, iguais para todos;
   - `parametros_municipais` (`MunicipalParameter`): regras do município por código IBGE (base do ISS com/sem IBS/CBS). A regra é do município, não do órgão que analisa o contrato; vários tenants do mesmo município leem a mesma linha. Aprovada em revisão em 11/12/2026.
+  - `municipalities` (`Municipality`): lista de municípios do IBGE (código, nome, UF), dado público de referência. Pedida na Etapa 4 (11/12/2026); confirmar em revisão.
 
 ## Parâmetros tributários
 
@@ -188,6 +190,20 @@ Fluxo: `POST /api/contract-documents` (PDF, texto ou digitalizado) → job `Extr
 - **Config/.env**: `ANTHROPIC_API_KEY` (ou perfil do `ant auth login`, lido pelo SDK), `EQUILIBRA_EXTRACTION_MODEL` (padrão `claude-sonnet-5-5`), `EQUILIBRA_EXTRACTION_EFFORT`, `EQUILIBRA_EXTRACTION_MAX_TOKENS`; tabela de preços em `config/equilibra.php` (`extraction.pricing`) para o custo estimado gravado por documento.
 - **CLI**: `php artisan equilibra:extrair {arquivo} [--tipo=contrato] [--json]` chama a API de verdade, imprime campo/valor/confiança/página/trecho e o custo; não grava nada.
 - **Testes**: nunca chamam a API. Fluxo com `Tests\Support\FakeContractExtractor` (responde o caso de referência da limpeza); o extrator real é testado com transporte HTTP simulado (Guzzle `MockHandler`), conferindo o corpo enviado. A suíte define `memory_limit = 512M` no `phpunit.xml` (o ArchTest carrega todas as classes e o SDK é grande).
+
+## Enriquecimento automático (sem IA)
+
+Roda no job logo depois da extração (`ContractEnricher`), de novo quando o usuário altera CNPJ, município ou UF de um rascunho, e sob demanda em `POST /api/contracts/{id}/enrich` (`?fresh=1` ignora o cache). **Falha nunca quebra o fluxo**: vira alerta no rascunho, e o contrato segue para conferência.
+
+- **CNPJ → Receita Federal via BrasilAPI** (`BrasilApiCompanyRegistry`, interface `App\Domain\Enrichment\CompanyRegistry`): `GET https://brasilapi.com.br/api/cnpj/v1/{cnpj}`, timeout 5 s (conexão 3 s), sem novas tentativas, `User-Agent: Equilibra.gov` (nenhum dado do usuário). Respostas boas ficam 30 dias em cache **com a data da consulta original**; falhas não entram no cache. `404`/`400` = CNPJ não encontrado; timeout, `429`, `5xx` ou resposta estranha = indisponível.
+- **Regime** (`RegimeFromRegistry`, puro): `opcao_pelo_mei = true` → `mei`; `opcao_pelo_simples = true` → `simples_nacional`; ambos com origem `receita` e detalhe "… desde dd/mm/aaaa, segundo a Receita Federal via BrasilAPI (consulta em dd/mm/aaaa)". `false` → a Receita **não distingue lucro presumido de lucro real**: o campo fica para o usuário (mantém o que a IA leu se for presumido/real; esvazia se a IA leu Simples/MEI) e sai o alerta `regime_choice_required`. Opção ausente ou nula (a BrasilAPI omite em empresas grandes) = não informado, alerta `simples_option_unknown`. A forma de tributação declarada na ECF (`regime_tributario`, por ano) aparece só como **pista** no alerta, nunca como valor: é dado passado e a opção muda a cada ano.
+- Outros alertas: CNPJ não ativo (`cnpj_not_active`), razão social diferente da do documento (`legal_name_differs`), regime da IA substituído (`regime_ai_overridden`), opção pelo Simples/MEI posterior à data da proposta (`regime_changed_after_proposal`), CNPJ não encontrado, Receita indisponível, falha inesperada. A razão social da Receita preenche `contractor_name` quando o documento não a traz.
+- **Município → código IBGE**: tabela global `municipalities` (`Municipality`; 5.571 municípios da API de localidades do IBGE, em `database/data/municipios_ibge.csv`, seed `MunicipalitySeeder`, idempotente). Busca por nome sem acento, caixa, apóstrofo ou hífen (`App\Support\PlaceName`) e pela UF. Um resultado → preenche o código (origem `ibge`) e, se faltar, a UF. Nenhum ou vários (só acontece sem UF: nome é único dentro da UF) → fica para o usuário, com alerta e os candidatos. Código lido no documento nunca é sobrescrito; se não bater com o município, alerta `ibge_code_differs`.
+- **Regras de escrita**: campo conferido nunca muda (divergência vira alerta); valor preenchido automaticamente acompanha sua entrada (é retirado se a nova consulta não o sustenta); cada mudança grava uma revisão com a origem.
+- **Origem de cada campo** (`FieldSource`: `ia` | `receita` | `ibge` | `usuario`): em `extracted_fields.source`/`source_detail` (valor atual) e em cada `extracted_field_revisions` (a auditoria começa com a leitura da IA, `user_id` nulo nas origens automáticas). `corrected` = o usuário mudou o valor em relação ao último valor automático.
+- Resultado em `contracts.enrichment` (`cnpj` e `ibge`: status, dados consultados, alertas), exposto em `ContractResource.enrichment` e em `GET /contracts/{id}/fields` (`meta.alerts`, `meta.enrichment`).
+- **CLI**: `php artisan equilibra:cnpj {cnpj} [--sem-cache] [--json]` consulta de verdade (usa o mesmo cache) e mostra o regime que seria adotado.
+- **Testes**: `Http::preventStrayRequests()` no `TestCase` — nenhum teste sai para a rede. `Tests\Support\BrasilApiFake` responde com dados fictícios no formato real da BrasilAPI.
 
 ## Roadmap
 

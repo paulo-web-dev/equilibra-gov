@@ -5,12 +5,14 @@ use App\Jobs\ExtractContractDocument;
 use App\Models\Contract;
 use App\Models\ContractDocument;
 use App\Models\Tenant;
+use App\Services\Contracts\ContractEnricher;
 use App\Services\Contracts\ExtractionRecorder;
 use App\Tenancy\TenantContext;
 use App\Tenancy\TenantScope;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\BrasilApiFake;
 use Tests\Support\FakeContractExtractor;
 
 beforeEach(function () {
@@ -151,12 +153,13 @@ describe('tenant isolation of files', function () {
     });
 
     it('runs the job inside the tenant of the document', function () {
+        BrasilApiFake::answer(BrasilApiFake::company());
         $fake = FakeContractExtractor::with();
         app()->instance(ContractExtractor::class, $fake);
         app(TenantContext::class)->forget();
 
         (new ExtractContractDocument($this->owner->tenant_id, $this->documentId))->handle(
-            app(TenantContext::class), $fake, app(ExtractionRecorder::class),
+            app(TenantContext::class), $fake, app(ExtractionRecorder::class), app(ContractEnricher::class),
         );
 
         $contract = Contract::withoutGlobalScope(TenantScope::class)->sole();
