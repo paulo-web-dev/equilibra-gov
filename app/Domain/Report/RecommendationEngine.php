@@ -28,6 +28,12 @@ final class RecommendationEngine
 {
     private const LC = 'LC 214/2025';
 
+    private const NATURE = [
+        'legal' => 'Data legal',
+        'contrato' => 'Data do contrato',
+        'recomendado' => 'Recomendado (não é prazo legal)',
+    ];
+
     public function __construct(private readonly ReportRules $rules) {}
 
     public function recommend(RecommendationInput $in): Recommendation
@@ -395,7 +401,7 @@ final class RecommendationEngine
 
     private function withLabor(RecommendationInput $in, Recommendation $r): Recommendation
     {
-        if (! $in->hasLabor || ($in->endsOn !== null && $in->endsOn < $this->rules->reformStart)) {
+        if (! $in->hasLabor) {
             return $r;
         }
 
@@ -439,8 +445,17 @@ final class RecommendationEngine
     {
         $start = $this->rules->reformStart;
         $eve = Dates::parse($start)?->subDay()->format('Y-m-d') ?? $start;
-        $item = fn (string $action, ?string $due, string $when) => ['action' => $action, 'due' => $due, 'when' => $when];
-        $beforeEnd = $in->endsOn === null ? null : $item('Concluir antes do fim da vigência ou de eventual prorrogação.', $in->endsOn, 'até '.$this->br($in->endsOn));
+        // nature: legal (date set by law), contrato (term of the contract), recomendado
+        // (suggested by the report, not a legal deadline), sem_data (the law sets no date).
+        $item = fn (string $action, ?string $due, string $when, string $nature = 'legal') => [
+            'action' => $action,
+            'due' => $due,
+            'when' => $when,
+            'nature' => $due === null ? 'sem_data' : $nature,
+            'nature_label' => $due === null ? 'Sem data legal' : self::NATURE[$nature],
+        ];
+        $recommended = 'até '.$this->br($eve).' (recomendado)';
+        $beforeEnd = $in->endsOn === null ? null : $item('Concluir antes do fim da vigência ou de eventual prorrogação.', $in->endsOn, 'até '.$this->br($in->endsOn), 'contrato');
         // MEI is not calculated by the effective-burden method: new rates change nothing.
         $pending = $in->parametersPending && $in->taxRegime !== TaxRegime::Mei
             ? $item('Refazer a análise quando as alíquotas de referência forem publicadas em definitivo (os parâmetros usados ainda não estão vigentes).', null, 'na publicação')
@@ -448,8 +463,8 @@ final class RecommendationEngine
 
         $steps = match ($r->category) {
             ReportCategory::Reduce => [
-                $item('Requisitar à contratada os documentos listados na recomendação.', $eve, 'até '.$this->br($eve)),
-                $item('Instaurar o processo de revisão de ofício (LC 214/2025, art. 375), com este relatório e a memória de cálculo.', $eve, 'até '.$this->br($eve)),
+                $item('Requisitar à contratada os documentos listados na recomendação.', $eve, $recommended, 'recomendado'),
+                $item('Instaurar o processo de revisão de ofício (LC 214/2025, art. 375), com este relatório e a memória de cálculo.', $eve, $recommended, 'recomendado'),
                 $item('Notificar a contratada para se manifestar sobre a redução.', null, 'prazo fixado pelo órgão (a LC 214 não fixa)'),
                 $item('Formalizar a redução por termo aditivo, alterando a remuneração do contrato.', $start, 'efeitos desde '.$this->br($start)),
                 $pending,
@@ -463,18 +478,18 @@ final class RecommendationEngine
                 $pending,
             ],
             ReportCategory::MissingData => [
-                $item('Obter os dados que faltam (documentos listados na recomendação) e corrigir o contrato.', $eve, 'até '.$this->br($eve)),
-                $item('Refazer a análise com os dados completos.', $eve, 'até '.$this->br($eve)),
+                $item('Obter os dados que faltam (documentos listados na recomendação) e corrigir o contrato.', $eve, $recommended, 'recomendado'),
+                $item('Refazer a análise com os dados completos.', $eve, $recommended, 'recomendado'),
             ],
             default => [
                 $item('Registrar no processo a análise e o motivo de não haver reequilíbrio.', null, 'ao juntar este relatório'),
                 $in->endsOn !== null && $in->endsOn < $start
-                    ? $item('Se o contrato for prorrogado, refazer a análise.', $in->endsOn, 'antes da prorrogação ('.$this->br($in->endsOn).')')
+                    ? $item('Se o contrato for prorrogado, refazer a análise.', $in->endsOn, 'antes da prorrogação ('.$this->br($in->endsOn).')', 'contrato')
                     : $pending,
             ],
         };
 
-        if ($in->hasLabor && ($in->endsOn === null || $in->endsOn >= $start)) {
+        if ($in->hasLabor) {
             $labor = [];
 
             foreach ($in->laborStages as $stage) {

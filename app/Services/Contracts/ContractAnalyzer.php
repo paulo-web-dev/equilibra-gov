@@ -56,6 +56,7 @@ final class ContractAnalyzer
             totalValue: (string) ($contract->total_value ?? '0'),
             monthlyValue: $contract->monthly_value,
             informedBalance: $contract->balance_value,
+            informedBalanceDate: $contract->balance_reference_date?->toDateString(),
             startsOn: ($contract->starts_on ?? $contract->ends_on)?->toDateString() ?? '2027-01-01',
             endsOn: $contract->ends_on?->toDateString(),
         );

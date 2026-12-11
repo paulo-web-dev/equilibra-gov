@@ -68,6 +68,7 @@ class ContractRequest extends FormRequest
             'starts_on' => [$presence, 'date_format:Y-m-d'],
             'ends_on' => ['nullable', 'date_format:Y-m-d'],
             'balance_value' => ['nullable', 'regex:'.self::MONEY],
+            'balance_reference_date' => ['nullable', 'date_format:Y-m-d'],
             'proposal_date' => ['nullable', 'date_format:Y-m-d'],
             'ibge_city_code' => ['nullable', 'digits:7'],
             'city' => ['nullable', 'string', 'max:255'],
@@ -135,6 +136,13 @@ class ContractRequest extends FormRequest
 
                 if ($startsOn !== null && $endsOn !== null && $endsOn->lt($startsOn)) {
                     $validator->errors()->add('ends_on', 'O fim da vigência deve ser igual ou posterior ao início.');
+                }
+
+                // The balance only means something with the date it refers to.
+                $balance = $this->has('balance_value') ? $this->input('balance_value') : $this->contract()?->balance_value;
+
+                if ($balance !== null && $this->effectiveDate('balance_reference_date') === null) {
+                    $validator->errors()->add('balance_reference_date', 'Informe a data de referência do saldo a executar (a data a que o saldo se refere).');
                 }
             },
         ];

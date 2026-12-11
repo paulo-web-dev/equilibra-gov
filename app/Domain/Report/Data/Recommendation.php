@@ -21,7 +21,7 @@ final readonly class Recommendation
      * @param  list<string>  $steps
      * @param  list<string>  $documents
      * @param  list<string>  $notes
-     * @param  list<array{action: string, due: string|null, when: string}>  $nextSteps  checklist with dates
+     * @param  list<array{action: string, due: string|null, when: string, nature: string, nature_label: string}>  $nextSteps  checklist with dates
      */
     public function __construct(
         public ReportCategory $category,

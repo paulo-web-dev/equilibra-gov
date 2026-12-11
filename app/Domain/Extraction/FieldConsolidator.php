@@ -20,7 +20,7 @@ use App\Enums\DocumentType;
  */
 final class FieldConsolidator
 {
-    private const AMENDABLE = ['total_value', 'monthly_value', 'balance_value', 'ends_on'];
+    private const AMENDABLE = ['total_value', 'monthly_value', 'balance_value', 'balance_reference_date', 'ends_on'];
 
     private const COSTS = [
         'iss_rate', 'bdi_rate', 'pis_rate', 'cofins_rate', 'pis_cofins_rate', 'cprb_rate', 'irpj_csll_rate',

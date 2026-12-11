@@ -114,6 +114,7 @@ class GenerateReport extends Command
         $this->newLine();
         $this->line('<options=bold>Próximos passos</>:');
         array_map(fn ($step) => $this->line(sprintf('  [ ] %s — %s', mb_strtoupper(mb_substr($step['when'], 0, 1)).mb_substr($step['when'], 1), $step['action'])), $rec['next_steps']);
+        $this->line('  <fg=gray>"Recomendado" = data sugerida pelo relatório, não é prazo legal.</>');
 
         foreach ($report['tax_reform']['years'] as $year) {
             $this->newLine();

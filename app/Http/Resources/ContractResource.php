@@ -34,6 +34,7 @@ class ContractResource extends JsonResource
             'starts_on' => $this->starts_on?->toDateString(),
             'ends_on' => $this->ends_on?->toDateString(),
             'balance_value' => $this->balance_value,
+            'balance_reference_date' => $this->balance_reference_date?->toDateString(),
             'proposal_date' => $this->proposal_date?->toDateString(),
             'ibge_city_code' => $this->ibge_city_code,
             'city' => $this->city,

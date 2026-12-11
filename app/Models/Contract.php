@@ -43,6 +43,7 @@ use InvalidArgumentException;
  * @property Carbon|null $starts_on
  * @property Carbon|null $ends_on
  * @property string|null $balance_value
+ * @property Carbon|null $balance_reference_date
  * @property Carbon|null $proposal_date
  * @property string|null $ibge_city_code
  * @property string|null $city
@@ -86,6 +87,7 @@ class Contract extends Model
         'starts_on',
         'ends_on',
         'balance_value',
+        'balance_reference_date',
         'proposal_date',
         'ibge_city_code',
         'city',
@@ -125,6 +127,7 @@ class Contract extends Model
             'ends_on' => DateOnly::class,
             'status' => ContractStatus::class,
             'balance_value' => 'decimal:2',
+            'balance_reference_date' => DateOnly::class,
             'proposal_date' => DateOnly::class,
             'iss_rate' => 'decimal:4',
             'bdi_rate' => 'decimal:4',

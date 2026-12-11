@@ -88,8 +88,9 @@ describe('JSON', function () {
             ->and(array_column($report['workweek']['stages'], 'new_weekly_hours'))->toBe(['42.00', '40.00'])
             ->and(array_column($report['workweek']['stages'], 'price_share_increase_percent'))->toBe(['3.5714', '7.5000'])
             // each stage on the balance from it: 12 months for 42h, 16 days of 12/2027 for 40h
-            ->and(array_column(array_column($report['workweek']['stages'], 'balance'), 'amount'))->toBe(['999999.96', '43010.75'])
-            ->and(array_column($report['workweek']['stages'], 'cost_increase'))->toBe(['35714.28', '3225.81'])
+            // 42h from 16/12/2026 (16/31 of December + 12 months); 40h from 16/12/2027 (16/31)
+            ->and(array_column(array_column($report['workweek']['stages'], 'balance'), 'amount'))->toBe(['1043010.71', '43010.75'])
+            ->and(array_column($report['workweek']['stages'], 'cost_increase'))->toBe(['37250.38', '3225.81'])
             ->and($report['workweek']['amendment_deadline'])->toBe('2027-10-16')
             // (f) recommendation
             ->and($report['recommendation'])->toMatchArray(['category' => 'reduzir_de_oficio', 'actor' => 'orgao_de_oficio', 'priority' => 'prioritario'])
@@ -100,7 +101,7 @@ describe('JSON', function () {
             ->and($report['disclaimer'])->toContain('Não substitui a análise jurídica')
             ->and($report['responsible'])->toBe(['name' => null, 'role' => null, 'date' => null])
             // dated checklist
-            ->and($report['recommendation']['next_steps'][0])->toBe(['action' => 'Requisitar à contratada os documentos listados na recomendação.', 'due' => '2026-12-31', 'when' => 'até 31/12/2026'])
+            ->and($report['recommendation']['next_steps'][0])->toBe(['action' => 'Requisitar à contratada os documentos listados na recomendação.', 'due' => '2026-12-31', 'when' => 'até 31/12/2026 (recomendado)', 'nature' => 'recomendado', 'nature_label' => 'Recomendado (não é prazo legal)'])
             ->and(array_column($report['recommendation']['next_steps'], 'due'))->toContain('2027-01-01', '2026-12-16', '2027-12-16', '2027-10-16', '2027-12-31');
     });
 
@@ -131,13 +132,15 @@ describe('JSON', function () {
     ]);
 
     it('MEI: no effect, with the 6x1 stages still computed', function () {
-        $contract = analyzedContract(['total_value' => '108000.00', 'balance_value' => '39000.00', 'labor_share' => '80.0000'], TaxRegime::Mei);
+        $contract = analyzedContract(['total_value' => '108000.00', 'monthly_value' => '3000.00', 'balance_value' => '39000.00', 'balance_reference_date' => '2027-01-01', 'labor_share' => '80.0000'], TaxRegime::Mei);
 
         $report = $this->getJson("/api/contracts/{$contract->id}/report")->json('data');
 
         expect($report['recommendation'])->toMatchArray(['category' => 'sem_efeito', 'actor' => 'ninguem'])
             ->and($report['tax_reform']['years'][0]['scenarios']['principal']['calculable'])->toBeFalse()
-            ->and($report['workweek']['stages'][0]['cost_increase'])->toBe('1485.71')
+            // 42h stage from 16/12/2026: R$ 39.000,00 + 16/31 × R$ 3.000,00 = R$ 40.548,39; × 80% ÷ 21
+            ->and($report['workweek']['stages'][0]['balance']['amount'])->toBe('40548.39')
+            ->and($report['workweek']['stages'][0]['cost_increase'])->toBe('1544.70')
             ->and($report['summary']['impact'])->toEndWith('Jornada 6x1 (etapa de 42h): +3,81% do preço no regime atual.');
     });
 

@@ -134,6 +134,7 @@ final class ContractReportBuilder
         $any = $principal ?? $analyses->first();
         $workweek ??= $any === null ? null : $this->workweekSection($contract, $any);
         $balance = $any === null ? null : $this->base($contract, $any);
+        $applying = array_values(array_filter($workweek['stages'] ?? [], fn (array $s) => $s['applies']));
 
         return new RecommendationInput(
             publicBodyName: $tenant->legal_name,
@@ -145,14 +146,14 @@ final class ContractReportBuilder
             baseValueSource: $any?->inputs['base_value_source'] ?? ($contract->balance_value !== null ? 'saldo a executar' : 'valor global'),
             materialsShare: $contract->materials_share,
             endsOn: $contract->ends_on?->toDateString(),
-            hasLabor: $workweek !== null && ($workweek['stages'] ?? []) !== [],
-            laborIncreasePercent: $workweek['stages'][0]['price_share_increase_percent'] ?? null,
+            hasLabor: $applying !== [],
+            laborIncreasePercent: $applying[0]['price_share_increase_percent'] ?? null,
             taxRiskOnContractor: (bool) $contract->tax_risk_assigned_to_contractor,
             missingFields: $this->missingFields($contract),
             missingMessages: array_values(array_unique($analyses->flatMap(fn (Analysis $a) => $a->calculable ? [] : $this->missingOf($a))->all())),
             balanceAlert: $balance['alert'] ?? null,
             parametersPending: $analyses->contains(fn (Analysis $a) => in_array($a->normative_status, [NormativeStatus::PendingEnactment, NormativeStatus::Estimate], true)),
-            laborStages: array_map(fn (array $s) => ['from' => $s['from'], 'hours' => ReportFormat::hours($s['new_weekly_hours'])], array_values(array_filter($workweek['stages'] ?? [], fn (array $s) => $s['applies']))),
+            laborStages: array_map(fn (array $s) => ['from' => $s['from'], 'hours' => ReportFormat::hours($s['new_weekly_hours'])], $applying),
         );
     }
 
@@ -461,10 +462,9 @@ final class ContractReportBuilder
 
         foreach ($this->workweekRules->stages as $stage) {
             $from = $stage->from->format('Y-m-d');
-            // Counted from the stage or from the start of the CBS, whichever is later:
-            // the analysis covers the balance from 01/01/2027 on.
-            $counted = max($from, (string) $this->config['report']['reform_start']);
-            $balance = $this->balances->estimate(ContractAnalyzer::balanceInput($contract), $counted);
+            // Counted from the stage itself (16/12/2026 includes 16 to 31/12/2026): the
+            // cut at 01/01/2027 only applies to the tax part.
+            $balance = $this->balances->estimate(ContractAnalyzer::balanceInput($contract), $from);
 
             if (bccomp($balance->amount, '0', 2) <= 0) {
                 $section['stages'][] = [

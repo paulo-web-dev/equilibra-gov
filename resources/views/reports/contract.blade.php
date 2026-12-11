@@ -64,10 +64,11 @@
     <thead><tr><th style="width:4%"></th><th style="width:24%">Quando</th><th>O que fazer</th></tr></thead>
     <tbody>
     @foreach ($rec['next_steps'] as $step)
-        <tr><td class="box-cell">☐</td><td>{{ \Illuminate\Support\Str::ucfirst($step['when']) }}</td><td>{{ $step['action'] }}</td></tr>
+        <tr><td class="box-cell">☐</td><td>{{ \Illuminate\Support\Str::ucfirst($step['when']) }}<br><span class="muted">{{ $step['nature_label'] }}</span></td><td>{{ $step['action'] }}</td></tr>
     @endforeach
     </tbody>
 </table>
+<p class="muted">Data legal: fixada em lei ou emenda (início da CBS, etapas e aditivo da jornada, pedido durante a vigência). Data do contrato: fim da vigência. Recomendado: data sugerida por este relatório para preparar o processo antes do início da CBS; não é prazo legal.</p>
 
 {{-- Impacto --}}
 <h2>{{ ++$n }}. Impacto da reforma tributária (IBS/CBS)</h2>
@@ -121,7 +122,7 @@
 {{-- 6x1 --}}
 @if ($ww)
 <h2>{{ ++$n }}. Fim da escala 6x1 (EC 141/2026)</h2>
-<p>Mão de obra: {{ F::percent($ww['labor_share'], 2) }} do preço. Jornada da convenção coletiva: {{ $ww['cct_weekly_hours'] ? F::hours($ww['cct_weekly_hours']).'h' : 'não informada' }}; divisor {{ $ww['cct_monthly_divisor'] ? F::hours($ww['cct_monthly_divisor']) : 'não informado' }}. A cobertura dos postos é mantida, sem redução salarial. O custo de cada etapa incide sobre o saldo a partir dela (ou de {{ F::date($base['from']) }}, o que vier depois).</p>
+<p>Mão de obra: {{ F::percent($ww['labor_share'], 2) }} do preço. Jornada da convenção coletiva: {{ $ww['cct_weekly_hours'] ? F::hours($ww['cct_weekly_hours']).'h' : 'não informada' }}; divisor {{ $ww['cct_monthly_divisor'] ? F::hours($ww['cct_monthly_divisor']) : 'não informado' }}. A cobertura dos postos é mantida, sem redução salarial. O custo de cada etapa incide sobre o saldo a partir da própria data de início, inclusive os dias de 16 a 31/12/2026 na etapa de 42h (o corte em {{ F::date($base['from']) }} vale só para a parte tributária).</p>
 @foreach ($ww['missing'] as $m)<p class="lvl-impeditivo"><strong>Falta:</strong> {{ $m }}</p>@endforeach
 @foreach ($ww['notes'] as $note)<p class="muted">{{ $note }}</p>@endforeach
 @if ($ww['stages'] !== [])

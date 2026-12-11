@@ -40,15 +40,29 @@ function baseCase(array $overrides): array
     return test()->getJson("/api/contracts/{$contract->id}/report")->assertOk()->json('data');
 }
 
-it('1. uses the informed balance as is', function () {
-    $report = baseCase(['balance_value' => '600000.00']);
+it('1. uses the informed balance as is on 01/01/2027', function () {
+    $report = baseCase(['balance_value' => '600000.00', 'balance_reference_date' => '2027-01-01']);
 
     expect($report['base'])->toMatchArray(['amount' => '600000.00', 'method' => 'saldo_informado', 'estimated' => false, 'alert' => null])
-        ->and($report['base']['calculation'])->toBe('Saldo a executar informado: R$ 600.000,00 (considerado como o saldo a partir de 01/01/2027).')
+        ->and($report['base']['calculation'])->toBe('Saldo a executar informado em 01/01/2027: R$ 600.000,00.')
         ->and($report['tax_reform']['base_value'])->toBe('600000.00')
         ->and($report['tax_reform']['years'][0]['scenarios']['principal']['tax_variation']['amount'])->toBe('-21129.82')
         ->and($report['summary']['impact'])->toContain('sobre o saldo a executar a partir de 01/01/2027 de R$ 600.000,00')
         ->and($report['recommendation']['priority'])->toBe('prioritario');
+});
+
+it('1b. discounts the execution until 31/12/2026 from an older balance, showing the calculation', function () {
+    $report = baseCase(['balance_value' => '600000.00', 'balance_reference_date' => '2026-11-01']);
+
+    expect($report['base'])->toMatchArray(['amount' => '520000.00', 'method' => 'saldo_informado_ajustado', 'estimated' => true, 'alert' => null])
+        ->and($report['base']['calculation'])->toBe('Saldo a executar informado em 01/11/2026: R$ 600.000,00 − execução estimada de 01/11/2026 a 31/12/2026 (valor mensal R$ 40.000,00 × 2 meses = R$ 80.000,00) = R$ 520.000,00.');
+});
+
+it('1c. asks for the reference date of the balance', function () {
+    $report = baseCase(['balance_value' => '600000.00']);
+
+    expect($report['base']['alert'])->toStartWith('Data de referência do saldo não informada')
+        ->and($report['recommendation']['notes'])->toContain($report['base']['alert']);
 });
 
 it('2. estimates by the monthly value × months from 01/2027 (and prioritizes by it)', function () {
@@ -91,9 +105,11 @@ it('4. a contract that ends before 2027 has no effect (ended before the CBS)', f
 
     expect($report['base'])->toMatchArray(['amount' => '0.00', 'method' => 'encerrado_antes_da_cbs', 'reference_only' => true])
         ->and($report['recommendation'])->toMatchArray(['category' => 'sem_efeito', 'actor' => 'ninguem', 'priority' => null])
+        ->and($report['workweek']['stages'][0]['balance']['calculation'])->toContain('16/12/2026')
         ->and($report['summary']['who'])->toBe('Ninguém precisa agir: o contrato termina em 31/12/2026, antes do início da CBS (01/01/2027).')
         ->and($report['summary']['impact'])->toStartWith('Sem efeito: não há saldo a executar a partir de 01/01/2027 (R$ 0,00).')
         // 6x1 stages counted from 01/01/2027: nothing left to execute.
-        ->and(array_column($report['workweek']['stages'], 'applies'))->toBe([false, false])
-        ->and(array_column($report['recommendation']['next_steps'], 'due'))->toBe([null, '2026-12-31']);
+        // The 42h stage still applies from 16 to 31/12/2026 (labor is not cut at 01/01/2027).
+        ->and(array_column($report['workweek']['stages'], 'applies'))->toBe([true, false])
+        ->and(array_column($report['recommendation']['next_steps'], 'due'))->toBe([null, '2026-12-31', '2026-12-16', '2027-10-16']);
 });

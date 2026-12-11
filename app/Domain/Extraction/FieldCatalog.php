@@ -59,6 +59,8 @@ final class FieldCatalog
                 'Valor mensal, quando o contrato o informar (serviços contínuos). Não calcule dividindo o valor global.'),
             new FieldDefinition('balance_value', 'Saldo a executar', FieldType::Money,
                 'Saldo contratual ainda não executado, quando o documento o informar (comum em aditivos e apostilamentos). Não calcule.'),
+            new FieldDefinition('balance_reference_date', 'Data de referência do saldo', FieldType::Date,
+                'Data a que o saldo a executar se refere ("saldo em 30/11/2026"), quando o documento a informar. Sem saldo no documento, deixe nulo; sem data explícita, use a data do documento que traz o saldo e explique no motivo, com confiança baixa.'),
             new FieldDefinition('signed_on', 'Data de assinatura', FieldType::Date,
                 'Data em que o instrumento foi assinado.'),
             new FieldDefinition('starts_on', 'Início da vigência', FieldType::Date,

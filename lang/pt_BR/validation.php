@@ -50,6 +50,7 @@ return [
     'attributes' => [
         'active_on' => 'vigente em',
         'adjustment_clause' => 'cláusula de reajuste',
+        'balance_reference_date' => 'data de referência do saldo',
         'balance_value' => 'saldo a executar',
         'cct_monthly_divisor' => 'divisor mensal da convenção coletiva',
         'cct_weekly_hours' => 'jornada semanal da convenção coletiva',

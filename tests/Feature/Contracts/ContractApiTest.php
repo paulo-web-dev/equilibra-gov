@@ -255,3 +255,27 @@ describe('tenant isolation', function () {
             ->assertJsonCount(0, 'data');
     });
 });
+
+describe('balance reference date', function () {
+    it('asks for the date the balance refers to', function () {
+        $this->postJson('/api/contracts', validContractPayload($this->supplier->id, ['balance_value' => '400000.00']))
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.balance_reference_date.0', 'Informe a data de referência do saldo a executar (a data a que o saldo se refere).');
+
+        $id = $this->postJson('/api/contracts', validContractPayload($this->supplier->id, ['balance_value' => '400000.00', 'balance_reference_date' => '2026-11-30']))
+            ->assertCreated()
+            ->assertJsonPath('data.balance_reference_date', '2026-11-30')
+            ->json('data.id');
+
+        // Partial update: the stored date still counts; clearing it while a balance exists does not.
+        $this->patchJson("/api/contracts/{$id}", ['balance_value' => '350000.00'])->assertOk();
+        $this->patchJson("/api/contracts/{$id}", ['balance_reference_date' => null])->assertUnprocessable();
+        $this->patchJson("/api/contracts/{$id}", ['balance_value' => null, 'balance_reference_date' => null])->assertOk();
+    });
+
+    it('rejects a date in another format', function () {
+        $this->postJson('/api/contracts', validContractPayload($this->supplier->id, ['balance_value' => '1.00', 'balance_reference_date' => '30/11/2026']))
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.balance_reference_date.0', fn ($m) => str_contains($m, 'data de referência do saldo'));
+    });
+});

@@ -294,12 +294,12 @@ describe('base and next steps', function () {
         $r = recommend(['endsOn' => '2027-12-31', 'parametersPending' => true]);
 
         expect($r->nextSteps)->toBe([
-            ['action' => 'Requisitar à contratada os documentos listados na recomendação.', 'due' => '2026-12-31', 'when' => 'até 31/12/2026'],
-            ['action' => 'Instaurar o processo de revisão de ofício (LC 214/2025, art. 375), com este relatório e a memória de cálculo.', 'due' => '2026-12-31', 'when' => 'até 31/12/2026'],
-            ['action' => 'Notificar a contratada para se manifestar sobre a redução.', 'due' => null, 'when' => 'prazo fixado pelo órgão (a LC 214 não fixa)'],
-            ['action' => 'Formalizar a redução por termo aditivo, alterando a remuneração do contrato.', 'due' => '2027-01-01', 'when' => 'efeitos desde 01/01/2027'],
-            ['action' => 'Refazer a análise quando as alíquotas de referência forem publicadas em definitivo (os parâmetros usados ainda não estão vigentes).', 'due' => null, 'when' => 'na publicação'],
-            ['action' => 'Concluir antes do fim da vigência ou de eventual prorrogação.', 'due' => '2027-12-31', 'when' => 'até 31/12/2027'],
+            ['action' => 'Requisitar à contratada os documentos listados na recomendação.', 'due' => '2026-12-31', 'when' => 'até 31/12/2026 (recomendado)', 'nature' => 'recomendado', 'nature_label' => 'Recomendado (não é prazo legal)'],
+            ['action' => 'Instaurar o processo de revisão de ofício (LC 214/2025, art. 375), com este relatório e a memória de cálculo.', 'due' => '2026-12-31', 'when' => 'até 31/12/2026 (recomendado)', 'nature' => 'recomendado', 'nature_label' => 'Recomendado (não é prazo legal)'],
+            ['action' => 'Notificar a contratada para se manifestar sobre a redução.', 'due' => null, 'when' => 'prazo fixado pelo órgão (a LC 214 não fixa)', 'nature' => 'sem_data', 'nature_label' => 'Sem data legal'],
+            ['action' => 'Formalizar a redução por termo aditivo, alterando a remuneração do contrato.', 'due' => '2027-01-01', 'when' => 'efeitos desde 01/01/2027', 'nature' => 'legal', 'nature_label' => 'Data legal'],
+            ['action' => 'Refazer a análise quando as alíquotas de referência forem publicadas em definitivo (os parâmetros usados ainda não estão vigentes).', 'due' => null, 'when' => 'na publicação', 'nature' => 'sem_data', 'nature_label' => 'Sem data legal'],
+            ['action' => 'Concluir antes do fim da vigência ou de eventual prorrogação.', 'due' => '2027-12-31', 'when' => 'até 31/12/2027', 'nature' => 'contrato', 'nature_label' => 'Data do contrato'],
         ]);
     });
 

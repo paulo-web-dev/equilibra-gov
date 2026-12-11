@@ -111,7 +111,7 @@ it('returns every catalog field, found or not, with evidence and usage', functio
         ['field' => 'balance_value', 'found' => false, 'value' => '', 'confidence' => 'baixa', 'excerpt' => '', 'page' => 0, 'reason' => 'O contrato não informa saldo.'],
     ])], $history)->extract(new ExtractionRequest(PDF, DocumentType::Contract));
 
-    expect($result->values)->toHaveCount(33)
+    expect($result->values)->toHaveCount(34)
         ->and(array_keys($result->values))->toBe(FieldCatalog::keys())
         ->and($result->get('number')->value)->toBe('015/2024')
         ->and($result->get('number')->confidence)->toBe(Confidence::High)
