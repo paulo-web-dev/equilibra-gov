@@ -23,6 +23,8 @@ A extração por IA roda na fila (driver `database`): deixe `php artisan queue:w
 
 Antes da extração, uma triagem barata (Claude Haiku, só a 1ª página) classifica cada arquivo e **pula** projetos de engenharia, memoriais, pareceres e avisos de sessão (a lista sai no fim; `--todos` extrai tudo). `--estimar` faz só a triagem e conta os tokens, sem extrair, e mostra o custo direto e em lote. Na fila, a extração vai pela Batch API (metade do preço, resposta em até 24 h; `EQUILIBRA_EXTRACTION_BATCH=false` desliga).
 
+Relatório de um contrato no terminal: `php artisan equilibra:relatorio {id} [--pdf=relatorio.pdf] [--json] [--analisar]`. Exemplos gerados do seed local em `docs/exemplos/` (limpeza no lucro real da Prefeitura de demonstração e limpeza MEI da Câmara).
+
 Depois da extração, o rascunho é enriquecido sem IA: regime tributário por prioridade (usuário > Receita Simples/MEI > BDI do contrato > ECF > IA; Receita pela BrasilAPI, cache de 30 dias) e código IBGE pelo município e UF (o seed carrega os 5.571 municípios). Para consultar um CNPJ no terminal: `php artisan equilibra:cnpj 00.000.000/0001-00`.
 
 ## API
@@ -46,6 +48,8 @@ Todas as rotas ficam sob `/api` e respondem JSON. Exceto a emissão de token, ex
 | `POST` | `/contracts/{id}/enrich` | Refaz o enriquecimento do rascunho (Receita via BrasilAPI e IBGE); `?fresh=1` ignora o cache do CNPJ. |
 | `POST` | `/contracts/{id}/review` | Marca o rascunho como conferido e roda a análise (devolve as análises). |
 | `GET/POST` | `/contracts/{id}/analyses` | Última análise (`?all=1`: todas) / roda de novo. |
+| `GET` | `/contracts/{id}/report` | Relatório ponto a ponto da última análise (`?format=json` ou `pdf`): resumo, dados conferidos com a origem, Senado × TCU, 6x1, recomendação com o rito e os documentos, premissas e fontes. |
+| `GET` | `/reports/portfolio` | Carteira do órgão (`json` ou `pdf`): todos os contratos em "reduzir de ofício", "aguardar pedido", "sem efeito" e "faltam dados", por impacto em R$. |
 
 Formatos: valores monetários como string decimal com ponto (`"1500000.00"`); datas `AAAA-MM-DD`; CNPJ com ou sem máscara (inclusive alfanumérico) na entrada, sempre mascarado na saída. Enums trafegam pelo valor em português (`lucro_presumido`, `servico_dedicacao_exclusiva`) com um campo `*_label` ao lado.
 

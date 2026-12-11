@@ -22,4 +22,13 @@ enum TaxScenario: string
             self::Alternative => 'Cenário alternativo',
         };
     }
+
+    /** Who proposed the values of this scenario (for 2027: Senado, PRS 76/2026; TCU, Acórdão 3.290/2026). */
+    public function sourceLabel(): string
+    {
+        return match ($this) {
+            self::Primary => 'Senado',
+            self::Alternative => 'TCU',
+        };
+    }
 }

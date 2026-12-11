@@ -11,6 +11,7 @@ use App\Models\Contract;
 use App\Models\Supplier;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Contracts\ContractAnalyzer;
 use App\Support\Cnpj;
 use App\Tenancy\TenantContext;
 use Illuminate\Database\Seeder;
@@ -31,23 +32,24 @@ class DatabaseSeeder extends Seeder
         }
     }
 
-    /** Fictitious public body for local development. */
+    /** Fictitious public bodies for local development (a city hall and a city council). */
     private function seedDemoTenant(): void
     {
-        $base = '123456780001';
+        $cityHall = $this->demoTenant('123456780001', PublicBodySubtype::CityHall, 'Prefeitura Municipal de Exemplo (demonstração)', 'demo@equilibra.gov.test');
+        app(TenantContext::class)->runAs($cityHall, fn () => $this->seedDemoContracts());
 
+        $council = $this->demoTenant('987654320001', PublicBodySubtype::CityCouncil, 'Câmara Municipal de Exemplo (demonstração)', 'demo-camara@equilibra.gov.test');
+        app(TenantContext::class)->runAs($council, fn () => $this->seedCouncilContracts());
+    }
+
+    private function demoTenant(string $base, PublicBodySubtype $subtype, string $name, string $email): Tenant
+    {
         $tenant = Tenant::updateOrCreate(
             ['cnpj' => $base.Cnpj::checkDigits($base)],
-            [
-                'type' => TenantType::PublicBody,
-                'subtype' => PublicBodySubtype::CityHall,
-                'legal_name' => 'Prefeitura Municipal de Exemplo (demonstração)',
-                'city' => 'Exemplo',
-                'state' => BrazilianState::SP,
-            ],
+            ['type' => TenantType::PublicBody, 'subtype' => $subtype, 'legal_name' => $name, 'city' => 'Exemplo', 'state' => BrazilianState::SP],
         );
 
-        $user = User::firstOrNew(['email' => 'demo@equilibra.gov.test']);
+        $user = User::firstOrNew(['email' => $email]);
         $user->forceFill([
             'tenant_id' => $tenant->id,
             'name' => 'Usuário Demo',
@@ -55,7 +57,79 @@ class DatabaseSeeder extends Seeder
             'email_verified_at' => now(),
         ])->save();
 
-        app(TenantContext::class)->runAs($tenant, fn () => $this->seedDemoContracts());
+        return $tenant;
+    }
+
+    /**
+     * Reference case of the cleaning contract (Acórdão 3.290/2026, Tabela B.1:
+     * lucro real, 10% materials, 75% labor, ISS 5%, R$ 1 mi) and the analysis
+     * of every demo contract (only the first time: reruns append).
+     */
+    private function seedReferenceCleaning(): void
+    {
+        $supplier = $this->demoSupplier('444444440001', 'Limpa Bem Serviços Ltda. (demonstração)', TaxRegime::RealProfit);
+
+        Contract::updateOrCreate(['number' => '015/2024'], [
+            'supplier_id' => $supplier->id,
+            'object' => 'Serviços contínuos de limpeza e conservação com dedicação exclusiva de mão de obra',
+            'category' => ContractCategory::DedicatedLaborService,
+            'total_value' => '1000000.00',
+            'monthly_value' => '83333.33',
+            'signed_on' => '2024-07-01',
+            'starts_on' => '2024-07-01',
+            'ends_on' => '2027-06-30',
+            'proposal_date' => '2024-06-10',
+            'city' => 'Exemplo',
+            'state' => 'SP',
+            'iss_rate' => '5.0000',
+            'materials_share' => '10.0000',
+            'labor_share' => '75.0000',
+            'bdi_rate' => '24.5000',
+            'pis_rate' => '1.6500',
+            'cofins_rate' => '7.6000',
+            'cct_weekly_hours' => '44.00',
+            'cct_monthly_divisor' => '220.00',
+            'revision_clause' => 'Reequilíbrio econômico-financeiro nos termos do art. 124, II, d, da Lei 14.133/2021.',
+            'risk_matrix_clause' => 'Alteração de tributos: risco do contratante, com reequilíbrio.',
+            'tax_risk_assigned_to_contractor' => false,
+        ]);
+    }
+
+    /** City council: cleaning by an MEI contractor (fictitious). */
+    private function seedCouncilContracts(): void
+    {
+        $supplier = $this->demoSupplier('555555550001', 'Limpeza Exemplo MEI (demonstração)', TaxRegime::Mei);
+
+        Contract::updateOrCreate(['number' => '003/2025'], [
+            'supplier_id' => $supplier->id,
+            'object' => 'Limpeza e conservação da sede da Câmara Municipal, 1 posto',
+            'category' => ContractCategory::DedicatedLaborService,
+            'total_value' => '108000.00',
+            'monthly_value' => '3000.00',
+            'balance_value' => '39000.00',
+            'signed_on' => '2025-01-02',
+            'starts_on' => '2025-01-02',
+            'ends_on' => '2027-12-31',
+            'proposal_date' => '2024-12-02',
+            'city' => 'Exemplo',
+            'state' => 'SP',
+            'iss_rate' => '2.0000',
+            'materials_share' => '10.0000',
+            'labor_share' => '80.0000',
+            'cct_weekly_hours' => '44.00',
+            'cct_monthly_divisor' => '220.00',
+        ]);
+
+        $this->analyzeDemoContracts();
+    }
+
+    private function analyzeDemoContracts(): void
+    {
+        $analyzer = app(ContractAnalyzer::class);
+
+        foreach (Contract::query()->whereDoesntHave('analyses')->get() as $contract) {
+            $analyzer->run($contract);
+        }
     }
 
     /** Fictitious suppliers and contracts covering the main analysis paths. */
@@ -86,6 +160,9 @@ class DatabaseSeeder extends Seeder
                 ],
             );
         }
+
+        $this->seedReferenceCleaning();
+        $this->analyzeDemoContracts();
     }
 
     private function demoSupplier(string $base, string $legalName, TaxRegime $regime): Supplier

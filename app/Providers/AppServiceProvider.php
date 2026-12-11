@@ -13,6 +13,8 @@ use App\Domain\Extraction\ExtractionTokenCounter;
 use App\Domain\Rebalancing\Data\LegacyTaxRates;
 use App\Domain\Rebalancing\Data\RebalancingRules;
 use App\Domain\Rebalancing\RebalancingCalculator;
+use App\Domain\Report\Data\ReportRules;
+use App\Domain\Report\RecommendationEngine;
 use App\Domain\Workweek\Data\WorkweekRules;
 use App\Domain\Workweek\WorkweekSimulator;
 use App\Services\Contracts\ContractAnalyzer;
@@ -20,6 +22,7 @@ use App\Services\Contracts\DocumentIntake;
 use App\Services\Enrichment\BrasilApiCompanyRegistry;
 use App\Services\Extraction\DocumentScreener;
 use App\Services\ImpactSimulator;
+use App\Services\Reports\ContractReportBuilder;
 use App\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -56,6 +59,17 @@ class AppServiceProvider extends ServiceProvider
             $app->make(ImpactSimulator::class),
             (int) $app['config']['equilibra.analysis.first_year'],
             (int) $app['config']['equilibra.analysis.last_year'],
+        ));
+
+        $this->app->bind(RecommendationEngine::class, fn ($app) => new RecommendationEngine(
+            ReportRules::fromConfig($app['config']['equilibra.report'], $app['config']['equilibra.rebalancing']),
+        ));
+
+        $this->app->bind(ContractReportBuilder::class, fn ($app) => new ContractReportBuilder(
+            $app->make(RecommendationEngine::class),
+            $app->make(WorkweekSimulator::class),
+            WorkweekRules::fromConfig($app['config']['equilibra.workweek']),
+            $app['config']['equilibra'],
         ));
 
         $this->app->bind(DocumentIntake::class, fn ($app) => new DocumentIntake(

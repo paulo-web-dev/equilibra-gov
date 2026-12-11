@@ -6,7 +6,9 @@ use App\Http\Controllers\Api\ContractController;
 use App\Http\Controllers\Api\ContractDocumentController;
 use App\Http\Controllers\Api\ContractEnrichmentController;
 use App\Http\Controllers\Api\ContractFieldController;
+use App\Http\Controllers\Api\ContractReportController;
 use App\Http\Controllers\Api\ContractReviewController;
+use App\Http\Controllers\Api\PortfolioReportController;
 use App\Http\Controllers\Api\SupplierController;
 use App\Http\Resources\UserResource;
 use Illuminate\Http\Request;
@@ -43,4 +45,8 @@ Route::middleware(['auth:sanctum', 'tenant'])->name('api.')->group(function () {
     Route::post('/contracts/{contract}/review', ContractReviewController::class)->name('contracts.review');
     Route::get('/contracts/{contract}/analyses', [ContractAnalysisController::class, 'index'])->name('contracts.analyses.index');
     Route::post('/contracts/{contract}/analyses', [ContractAnalysisController::class, 'store'])->name('contracts.analyses.store');
+
+    // Reports from the latest analysis (?format=json|pdf).
+    Route::get('/contracts/{contract}/report', ContractReportController::class)->name('contracts.report');
+    Route::get('/reports/portfolio', PortfolioReportController::class)->name('reports.portfolio');
 });

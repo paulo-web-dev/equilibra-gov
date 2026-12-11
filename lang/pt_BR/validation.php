@@ -57,6 +57,7 @@ return [
         'contract_id' => 'contrato',
         'extraction_status' => 'situação da extração',
         'file' => 'arquivo',
+        'format' => 'formato',
         'ibge_city_code' => 'código IBGE do município',
         'iss_rate' => 'alíquota do ISS',
         'labor_share' => 'percentual de mão de obra',

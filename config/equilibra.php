@@ -104,6 +104,25 @@ return [
         'long_prompt_tokens' => 100000,
     ],
 
+    /*
+    | Report and recommendation (deterministic rules, no AI). Legal deadlines
+    | and criteria with their source; the rite follows LC 214/2025, arts.
+    | 373–377 (texto compilado do Planalto).
+    */
+    'report' => [
+        // Prioritization criterion of the Acórdão 3.290/2026-TCU-Plenário.
+        'priority_balance_threshold' => '500000.00',
+        'instruction_cost' => '13910.40',
+        'priority_source' => 'Acórdão 3.290/2026-TCU-Plenário',
+        // First competence with CBS/IBS effects on the contract price.
+        'reform_start' => '2027-01-01',
+        // LC 214/2025, art. 376, § 1º: final decision on the contractor's request.
+        'decision_days' => 90,
+        // Workweek amendment deadline (EC 141/2026, art. 9º).
+        'labor_amendment_deadline' => '2027-10-16',
+        'labor_amendment_source' => 'EC 141/2026, art. 9º',
+    ],
+
     // Years and scenarios the engine runs when a contract is reviewed (only those with parameters).
     'analysis' => [
         'first_year' => 2027,
