@@ -147,6 +147,7 @@
     @endforeach
     </tbody>
 </table>
+@if ($ww['tax_base_reconciliation'] ?? null)<p class="box"><strong>Por que a etapa aparece com dois valores:</strong> {{ $ww['tax_base_reconciliation']['text'] }}</p>@endif
 <p class="muted">Saldo de cada etapa: @foreach ($ww['stages'] as $st){{ $st['legal_source'] }}: {{ $st['balance']['calculation'] }} @endforeach</p>
 @endif
 <p><strong>Prazo do aditivo:</strong> até {{ F::date($ww['amendment_deadline']) }} ({{ $ww['amendment_source'] }}). O acréscimo de mão de obra segue a repactuação (Lei 14.133/2021, art. 135), não os arts. 375/376 da LC 214/2025{{ $hasCombined ? '; no regime novo, ele recebe K, IBS/CBS e ISS (linha "Combinado com a jornada")' : '' }}.</p>

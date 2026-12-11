@@ -87,10 +87,15 @@ describe('JSON', function () {
             // (e) 6x1: both stages
             ->and(array_column($report['workweek']['stages'], 'new_weekly_hours'))->toBe(['42.00', '40.00'])
             ->and(array_column($report['workweek']['stages'], 'price_share_increase_percent'))->toBe(['3.5714', '7.5000'])
-            // each stage on the balance from it: 12 months for 42h, 16 days of 12/2027 for 40h
             // 42h from 16/12/2026 (16/31 of December + 12 months); 40h from 16/12/2027 (16/31)
             ->and(array_column(array_column($report['workweek']['stages'], 'balance'), 'amount'))->toBe(['1043010.71', '43010.75'])
             ->and(array_column($report['workweek']['stages'], 'cost_increase'))->toBe(['37250.38', '3225.81'])
+            // the combined line uses the tax base (from 01/01/2027): the note reconciles both amounts
+            ->and($report['workweek']['tax_base_reconciliation'])->toMatchArray([
+                'from' => '2026-12-16', 'tax_base' => '999999.96', 'tax_base_increase' => '35714.28',
+                'stage_increase' => '37250.38', 'difference' => '1536.10',
+            ])
+            ->and($report['workweek']['tax_base_reconciliation']['text'])->toContain('A diferença, R$ 1.536,10, é a mão de obra de 16/12/2026 a 31/12/2026, anterior à CBS')
             ->and($report['workweek']['amendment_deadline'])->toBe('2027-10-16')
             // (f) recommendation
             ->and($report['recommendation'])->toMatchArray(['category' => 'reduzir_de_oficio', 'actor' => 'orgao_de_oficio', 'priority' => 'prioritario'])
@@ -141,6 +146,8 @@ describe('JSON', function () {
             // 42h stage from 16/12/2026: R$ 39.000,00 + 16/31 × R$ 3.000,00 = R$ 40.548,39; × 80% ÷ 21
             ->and($report['workweek']['stages'][0]['balance']['amount'])->toBe('40548.39')
             ->and($report['workweek']['stages'][0]['cost_increase'])->toBe('1544.70')
+            // no combined line (MEI is not calculated): nothing to reconcile
+            ->and($report['workweek']['tax_base_reconciliation'])->toBeNull()
             ->and($report['summary']['impact'])->toEndWith('Jornada 6x1 (etapa de 42h): +3,81% do preço no regime atual.');
     });
 
@@ -219,7 +226,7 @@ describe('PDF', function () {
             '1. Recomendação e rito', 'Documentos a pedir à contratada',
             '2. Próximos passos', '☐', 'Até 31/12/2026',
             '3. Impacto da reforma tributária (IBS/CBS)', 'Senado (cenário principal)', 'Comparação — TCU:',
-            '4. Fim da escala 6x1', 'Prazo do aditivo:',
+            '4. Fim da escala 6x1', 'Por que a etapa aparece com dois valores:', 'Prazo do aditivo:',
             '5. Dados conferidos',
             'Anexo A — Memória de cálculo, Senado (2027)', 'Anexo B — Memória de cálculo, TCU (2027)', 'Anexo C — Premissas e fontes normativas',
             'Não substitui a análise jurídica', 'Responsável pela análise', 'Nome', 'Cargo', 'Data', 'Assinatura',

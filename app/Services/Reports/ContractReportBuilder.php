@@ -506,7 +506,55 @@ final class ContractReportBuilder
             ];
         }
 
+        $section['tax_base_reconciliation'] = $this->taxBaseReconciliation($contract, $analysis, $section['stages'], $divisor);
+
         return $section;
+    }
+
+    /**
+     * The "combined with the workweek" line of the tax part uses the tax base
+     * (balance from 01/01/2027); a stage starting earlier (42h, 16/12/2026) is
+     * costed here on a larger balance. Explains the two amounts side by side.
+     *
+     * @param  list<array<string, mixed>>  $stages
+     * @return array{stage: string, from: string, tax_base: string, tax_base_increase: string, stage_increase: string, difference: string, text: string}|null
+     */
+    private function taxBaseReconciliation(Contract $contract, Analysis $analysis, array $stages, string $divisor): ?array
+    {
+        $reformStart = (string) $this->config['report']['reform_start'];
+        $base = $analysis->inputs['base_value'] ?? null;
+        $combined = $analysis->result['combined']['amount'] ?? null;
+        $stage = collect($stages)->first(fn (array $s) => $s['applies'] && $s['from'] < $reformStart);
+
+        if ($stage === null || $base === null || $combined === null || ($analysis->inputs['balance']['method'] ?? null) === 'encerrado_antes_da_cbs') {
+            return null;
+        }
+
+        // Same stage, costed on the tax base, as the combined line does.
+        $laborCost = bcdiv(bcmul((string) $base, (string) $contract->labor_share, 6), '100', 2);
+        $onBase = $this->workweek->simulate(new WorkweekInput(
+            laborCost: $laborCost,
+            cctWeeklyHours: $contract->cct_weekly_hours,
+            cctMonthlyDivisor: $divisor,
+            referenceDate: $stage['from'],
+        ))->costIncrease;
+        $difference = bcsub($stage['cost_increase'], $onBase, 2);
+        $hours = ReportFormat::hours($stage['new_weekly_hours']);
+
+        return [
+            'stage' => $stage['legal_source'],
+            'from' => $stage['from'],
+            'tax_base' => (string) $base,
+            'tax_base_increase' => $onBase,
+            'stage_increase' => $stage['cost_increase'],
+            'difference' => $difference,
+            'text' => sprintf(
+                'Etapa de %sh: o acréscimo é de %s nesta seção, sobre o saldo desde %s (%s), e de %s dentro da conta "Combinado com a jornada" da reforma tributária, que usa a base da parte tributária (saldo a partir de %s, %s). A diferença, %s, é a mão de obra de %s a %s, anterior à CBS: entra na repactuação da jornada, mas não na conta combinada. O percentual é o mesmo nos dois casos.',
+                $hours, ReportFormat::money($stage['cost_increase'], true), ReportFormat::date($stage['from']), ReportFormat::money($stage['balance']['amount']),
+                ReportFormat::money($onBase, true), ReportFormat::date($reformStart), ReportFormat::money((string) $base),
+                ReportFormat::money($difference), ReportFormat::date($stage['from']), ReportFormat::date(Carbon::parse($reformStart)->subDay()->format('Y-m-d')),
+            ),
+        ];
     }
 
     /**
