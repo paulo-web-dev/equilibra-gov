@@ -1,6 +1,10 @@
 <?php
 
+use App\Models\Tenant;
+use App\Models\User;
+use App\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 /*
@@ -44,7 +48,16 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/**
+ * Authenticates a user of the given (or a new) tenant through Sanctum and
+ * sets the tenant context, so factories create data for that tenant.
+ */
+function actingAsTenantUser(?Tenant $tenant = null): User
 {
-    // ..
+    $user = User::factory()->for($tenant ?? Tenant::factory())->create();
+
+    Sanctum::actingAs($user);
+    app(TenantContext::class)->set($user->tenant_id);
+
+    return $user;
 }

@@ -1,10 +1,14 @@
 <?php
 
 use App\Http\Middleware\SetCurrentTenant;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -26,5 +30,17 @@ return Application::configure(basePath: dirname(__DIR__))
         );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // API messages are part of the interface: Portuguese, and never leak
+        // model class names ("No query results for model [App\Models\...]").
+        $exceptions->render(fn (NotFoundHttpException $e, Request $request) => $request->is('api/*')
+            ? response()->json(['message' => 'Recurso não encontrado.'], 404)
+            : null);
+
+        $exceptions->render(fn (AuthenticationException $e, Request $request) => $request->is('api/*')
+            ? response()->json(['message' => 'Não autenticado.'], 401)
+            : null);
+
+        $exceptions->render(fn (ThrottleRequestsException $e, Request $request) => $request->is('api/*')
+            ? response()->json(['message' => 'Muitas tentativas. Aguarde um instante e tente novamente.'], 429, $e->getHeaders())
+            : null);
     })->create();

@@ -58,6 +58,8 @@ O Composer global (2.2.3) é antigo; prefira um `composer.phar` atual rodando co
 - **Datas sem hora** (vigências, competências): cast `App\Casts\DateOnly`, que grava `Y-m-d` em qualquer driver.
 - **CNPJ**: armazenado normalizado (14 caracteres, sem máscara) e validado por `App\Support\Cnpj`, que já aceita o **CNPJ alfanumérico** (IN RFB 2.229/2024).
 - **Testes obrigatórios no motor de cálculo**: nenhuma regra de cálculo entra sem teste cobrindo o caso típico, as bordas de vigência, cada cenário (principal e alternativo) e o arredondamento. Bug de cálculo corrigido = teste de regressão junto.
+- **API**: dinheiro trafega como string decimal (`"1500000.00"`), datas como `Y-m-d`, enums pelo valor em português com `*_label` ao lado. Mensagens de erro e validação em português (`lang/pt_BR`); regra nova de validação usada na API ganha tradução lá. Create (`POST`) exige o payload completo; update (`PATCH`/`PUT`) é parcial, e regras que cruzam campos (vigência, regime × opção IBS/CBS) comparam com o valor gravado.
+- **Fornecedores e contratos**: `suppliers.tax_regime` pode ser nulo (não informado); o motor deve apontar a falta, nunca presumir regime. Contrato só aponta para fornecedor do mesmo tenant (FK composta `(tenant_id, supplier_id)` + validação). Contratos `servico_dedicacao_exclusiva` são os alvos da análise 6x1.
 - Todo PR roda `pest` e `pint` limpos.
 
 ## Multi-tenancy (por coluna)
