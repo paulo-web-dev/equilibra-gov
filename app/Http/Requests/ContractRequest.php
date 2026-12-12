@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Enums\BrazilianState;
 use App\Enums\ContractCategory;
 use App\Models\Contract;
+use App\Rules\ValidCnpj;
 use App\Tenancy\TenantContext;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Carbon;
@@ -91,6 +92,10 @@ class ContractRequest extends FormRequest
             'risk_matrix_clause' => ['nullable', 'string', 'max:5000'],
             'tax_risk_assigned_to_contractor' => ['nullable', 'boolean'],
             'has_employee' => ['nullable', 'boolean'],
+            'contracting_party_name' => ['nullable', 'string', 'max:255'],
+            'contracting_party_cnpj' => ['nullable', 'string', new ValidCnpj],
+            'employee_count' => ['nullable', 'integer', 'min:0', 'max:100000'],
+            'real_profit_cumulative_revenue' => ['nullable', 'boolean'],
         ];
     }
 

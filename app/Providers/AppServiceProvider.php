@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use Anthropic\Client as AnthropicClient;
 use App\Domain\Balance\BalanceEstimator;
+use App\Domain\Claims\ClaimDeadlines;
 use App\Domain\Enrichment\CompanyRegistry;
 use App\Domain\Extraction\ClaudeContractExtractor;
 use App\Domain\Extraction\ClaudeDocumentTriage;
@@ -23,6 +24,7 @@ use App\Services\Contracts\DocumentIntake;
 use App\Services\Enrichment\BrasilApiCompanyRegistry;
 use App\Services\Extraction\DocumentScreener;
 use App\Services\ImpactSimulator;
+use App\Services\Platform\PlanUsage;
 use App\Services\Reports\ContractReportBuilder;
 use App\Tenancy\TenantContext;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -71,6 +73,13 @@ class AppServiceProvider extends ServiceProvider
             ReportRules::fromConfig($app['config']['equilibra.report'], $app['config']['equilibra.rebalancing']),
         ));
 
+        $this->app->bind(ClaimDeadlines::class, fn ($app) => new ClaimDeadlines(
+            $app['config']['equilibra.report.reform_start'],
+            (int) $app['config']['equilibra.report.decision_days'],
+            $app['config']['equilibra.report.labor_amendment_deadline'],
+            $app['config']['equilibra.report.labor_amendment_source'],
+        ));
+
         $this->app->bind(ContractReportBuilder::class, fn ($app) => new ContractReportBuilder(
             $app->make(RecommendationEngine::class),
             $app->make(WorkweekSimulator::class),
@@ -82,6 +91,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(DocumentIntake::class, fn ($app) => new DocumentIntake(
             $app['config']['equilibra.extraction.disk'],
             $app['config']['equilibra.extraction.queue'],
+            $app->make(PlanUsage::class),
         ));
 
         $this->app->bind(CompanyRegistry::class, fn ($app) => new BrasilApiCompanyRegistry(

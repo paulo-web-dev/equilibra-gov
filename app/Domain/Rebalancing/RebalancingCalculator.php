@@ -369,6 +369,7 @@ final class RebalancingCalculator
             alerts: $alerts,
             assumptions: $this->assumptions($workweek !== null),
             memory: $memory->lines(),
+            costSheet: $this->costSheet($m, $V),
         );
     }
 
@@ -540,6 +541,46 @@ final class RebalancingCalculator
             assumptions: [],
             memory: $memory->lines(),
         );
+    }
+
+    /**
+     * The price split in its parts, before and after, from the same model:
+     * V = C + (K − 1)·C + ISS + PIS/Cofins − créditos de PIS/Cofins;
+     * V₁ = C + (K − 1)·C + ISS₁ + débito de IBS/CBS − crédito de IBS/CBS.
+     * Each line is rounded on its own (the parts may differ from the price by cents).
+     *
+     * @param  array<string, string>  $m
+     * @return array<string, array<string, string>>
+     */
+    private function costSheet(array $m, string $V): array
+    {
+        $indirect = Decimal::mul(Decimal::sub($m['K'], '1'), $m['C']);
+        $money = fn (string $value) => Decimal::round($value, 2);
+
+        return [
+            'before' => [
+                'direct_costs' => $money($m['C']),
+                'materials' => $money($m['materials']),
+                'indirect_and_profit' => $money($indirect),
+                'iss' => $money($m['iss0']),
+                'pis_cofins' => $money($m['pisCofinsGross']),
+                'ibs_cbs' => '0.00',
+                'credits' => $money($m['pisCofinsCredit']),
+                'price' => $money($V),
+                'burden' => $money($m['burden0']),
+            ],
+            'after' => [
+                'direct_costs' => $money($m['C']),
+                'materials' => $money($m['materials']),
+                'indirect_and_profit' => $money($indirect),
+                'iss' => $money($m['iss1']),
+                'pis_cofins' => '0.00',
+                'ibs_cbs' => $money($m['debit']),
+                'credits' => $money($m['credit']),
+                'price' => $money($m['P1']),
+                'burden' => $money($m['burden1']),
+            ],
+        ];
     }
 
     private function header(RebalancingInput $input, TaxRates $rates): string

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Contract;
 use App\Models\ContractDocument;
 use App\Models\Tenant;
+use App\Services\Company\CompanyDashboardMetrics;
 use App\Services\Reports\DashboardMetrics;
 use App\Services\Reports\PortfolioReportBuilder;
 use App\Support\PdfRenderer;
@@ -19,9 +20,20 @@ use Illuminate\View\View;
 /** Home: the public body's portfolio, grouped by what to do, plus the work in progress. */
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request, PortfolioReportBuilder $builder, DashboardMetrics $metrics): View
+    public function __invoke(Request $request, PortfolioReportBuilder $builder, DashboardMetrics $metrics, CompanyDashboardMetrics $company): View
     {
         $tenant = $this->tenant($request);
+
+        // Business module: the company's own dashboard (amount to request, at risk, deadlines).
+        if ($tenant->isCompany()) {
+            return view('web.company.dashboard', [
+                'tenant' => $tenant,
+                'metrics' => $company->build($tenant),
+                'drafts' => Contract::query()->where('status', ContractStatus::Draft)->count(),
+                'processing' => ContractDocument::query()->whereIn('extraction_status', [ExtractionStatus::Pending, ExtractionStatus::Processing, ExtractionStatus::Batched])->count(),
+            ]);
+        }
+
         $portfolio = $builder->build($tenant);
 
         return view('web.dashboard', [

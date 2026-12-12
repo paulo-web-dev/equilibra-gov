@@ -5,10 +5,12 @@ namespace App\Models;
 use App\Casts\DateOnly;
 use App\Enums\ContractCategory;
 use App\Enums\ContractStatus;
+use App\Support\Cnpj;
 use App\Tenancy\BelongsToTenant;
 use Carbon\CarbonInterface;
 use Database\Factories\ContractFactory;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -77,6 +79,8 @@ class Contract extends Model
 
     protected $fillable = [
         'supplier_id',
+        'contracting_party_name',
+        'contracting_party_cnpj',
         'number',
         'procurement_process',
         'pncp_control_number',
@@ -111,11 +115,17 @@ class Contract extends Model
         'risk_matrix_clause',
         'tax_risk_assigned_to_contractor',
         'has_employee',
+        'employee_count',
+        'real_profit_cumulative_revenue',
     ];
 
     /** Manually typed contracts are reviewed by definition; drafts are set explicitly. */
     protected $attributes = [
         'status' => 'conferido',
+        'contracting_party_name' => null,
+        'contracting_party_cnpj' => null,
+        'employee_count' => null,
+        'real_profit_cumulative_revenue' => null,
     ];
 
     protected function casts(): array
@@ -146,6 +156,8 @@ class Contract extends Model
             'cct_monthly_divisor' => 'decimal:2',
             'tax_risk_assigned_to_contractor' => 'boolean',
             'has_employee' => 'boolean',
+            'employee_count' => 'integer',
+            'real_profit_cumulative_revenue' => 'boolean',
             'enrichment' => 'array',
             'reviewed_at' => 'datetime',
         ];
@@ -180,6 +192,14 @@ class Contract extends Model
     public function extractedFields(): HasMany
     {
         return $this->hasMany(ExtractedField::class);
+    }
+
+    /**
+     * @return HasMany<ContractorClaim, $this>
+     */
+    public function claims(): HasMany
+    {
+        return $this->hasMany(ContractorClaim::class);
     }
 
     /**
@@ -220,8 +240,24 @@ class Contract extends Model
         return $this->category?->hasDedicatedLabor() ?? false;
     }
 
+    /**
+     * @return Attribute<string|null, string|null>
+     */
+    protected function contractingPartyCnpj(): Attribute
+    {
+        return Attribute::make(set: fn (?string $value) => $value === null || trim($value) === '' ? null : Cnpj::normalize($value));
+    }
+
     private function assertConsistent(): void
     {
+        if ($this->contracting_party_cnpj !== null && ! Cnpj::isValid($this->contracting_party_cnpj)) {
+            throw new InvalidArgumentException("CNPJ do órgão contratante inválido: {$this->contracting_party_cnpj}.");
+        }
+
+        if ($this->employee_count !== null && $this->employee_count < 0) {
+            throw new InvalidArgumentException('A quantidade de empregados não pode ser negativa.');
+        }
+
         if ($this->status === ContractStatus::Reviewed) {
             foreach (['supplier_id', 'number', 'object', 'category', 'total_value', 'starts_on'] as $required) {
                 if ($this->getAttribute($required) === null) {

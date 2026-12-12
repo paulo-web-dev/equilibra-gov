@@ -4,6 +4,7 @@ namespace App\Services\Platform;
 
 use App\Enums\AuditAction;
 use App\Models\AuditLog;
+use App\Models\ContractorClaim;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Tenancy\TenantContext;
@@ -21,7 +22,7 @@ final class AuditTrail
     /**
      * @param  array<string, array{from: mixed, to: mixed}>  $changes
      */
-    public function record(Tenant|int $tenant, AuditAction $action, ?User $actor, string $description, User|Tenant|null $subject = null, array $changes = [], bool $impersonator = true): AuditLog
+    public function record(Tenant|int $tenant, AuditAction $action, ?User $actor, string $description, User|Tenant|ContractorClaim|null $subject = null, array $changes = [], bool $impersonator = true): AuditLog
     {
         $impersonatorId = $impersonator ? $this->impersonatorId($actor) : null;
 
@@ -32,6 +33,7 @@ final class AuditTrail
             'subject_type' => match (true) {
                 $subject instanceof User => 'usuario',
                 $subject instanceof Tenant => 'cliente',
+                $subject instanceof ContractorClaim => 'pleito',
                 default => null,
             },
             'subject_id' => $subject?->getKey(),

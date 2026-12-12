@@ -20,7 +20,7 @@
                 <label for="veredito" class="sr-only">Veredito</label>
                 <select id="veredito" wire:model.live="verdict">
                     <option value="">Todos os vereditos</option>
-                    @foreach (\App\Enums\ReportCategory::cases() as $c)<option value="{{ $c->value }}">{{ $c->label() }}</option>@endforeach
+                    @foreach (\App\Enums\ReportCategory::cases() as $c)<option value="{{ $c->value }}">{{ $c->labelFor(auth()->user()->tenant?->type ?? \App\Enums\TenantType::PublicBody) }}</option>@endforeach
                 </select>
             </div>
         </div>
@@ -40,7 +40,7 @@
         <div class="table-wrap">
             <table class="list">
                 <caption class="sr-only">Contratos do órgão</caption>
-                <thead><tr><th scope="col">Contrato</th><th scope="col">Contratada</th><th scope="col">Situação</th><th scope="col">Veredito</th><th scope="col" class="num">Impacto</th><th scope="col" class="num">Valor global</th><th scope="col">Vigência</th><th scope="col"><span class="sr-only">Ação</span></th></tr></thead>
+                <thead><tr><th scope="col">Contrato</th><th scope="col">{{ auth()->user()->tenant?->isCompany() ? 'Órgão contratante' : 'Contratada' }}</th><th scope="col">Situação</th><th scope="col">Veredito</th><th scope="col" class="num">Impacto</th><th scope="col" class="num">Valor global</th><th scope="col">Vigência</th><th scope="col"><span class="sr-only">Ação</span></th></tr></thead>
                 <tbody>
                 @foreach ($contracts as $contract)
                     @php $row = $verdicts[$contract->id] ?? null; @endphp
@@ -50,7 +50,7 @@
                             <div class="text-xs text-slate-600">{{ \Illuminate\Support\Str::limit($contract->object ?? 'Objeto ainda não conferido', 80) }}</div>
                             <div class="text-xs text-slate-600">{{ $contract->documents_count }} {{ $contract->documents_count === 1 ? 'documento' : 'documentos' }}</div>
                         </td>
-                        <td>{{ $contract->supplier?->legal_name ?? '—' }}</td>
+                        <td>{{ auth()->user()->tenant?->isCompany() ? ($contract->contracting_party_name ?? '—') : ($contract->supplier?->legal_name ?? '—') }}</td>
                         <td><span @class(['badge', 'warn' => $contract->isDraft(), 'ok' => ! $contract->isDraft()])>{{ $contract->status->label() }}</span></td>
                         <td>
                             @if ($contract->isDraft())<span class="badge">a conferir</span>

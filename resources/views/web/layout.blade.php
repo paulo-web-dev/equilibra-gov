@@ -16,7 +16,9 @@
     } else {
         $nav = array_values(array_filter([
             ['route' => 'dashboard', 'match' => 'dashboard', 'icon' => 'layout-dashboard', 'label' => 'Painel', 'id' => 'nav-dashboard'],
-            ['route' => 'contracts.index', 'match' => 'contracts.*', 'icon' => 'file-text', 'label' => 'Contratos', 'id' => 'nav-contracts'],
+            ['route' => 'contracts.index', 'match' => 'contracts.*', 'icon' => 'file-text', 'label' => $tenant?->isCompany() ? 'Meus contratos' : 'Contratos', 'id' => 'nav-contracts'],
+            // Business module: requests and replies with their deadlines.
+            $tenant?->isCompany() ? ['route' => 'claims.index', 'match' => 'claims.*', 'icon' => 'scale', 'label' => 'Pleitos e prazos', 'id' => 'nav-claims'] : null,
             ['route' => 'documents.index', 'match' => 'documents.index', 'icon' => 'files', 'label' => 'Documentos', 'id' => 'nav-documents'],
             $user->can('create', ContractDocument::class) ? ['route' => 'documents.create', 'match' => 'documents.create', 'icon' => 'upload', 'label' => 'Enviar documentos', 'id' => 'nav-upload'] : null,
             ['route' => 'help', 'match' => 'help', 'icon' => 'circle-help', 'label' => 'Como usar', 'id' => 'nav-help'],
@@ -24,7 +26,9 @@
     }
     $manageNav = ! $user->isSuperAdmin() && $user->can('viewAny', User::class) ? [
         ['route' => 'users.index', 'match' => 'users.*', 'icon' => 'users', 'label' => 'Usuários', 'id' => 'nav-users'],
-        ['route' => 'organization.show', 'match' => 'organization.*', 'icon' => 'building-2', 'label' => 'Meu órgão', 'id' => 'nav-organization'],
+        $tenant?->isCompany()
+            ? ['route' => 'company.show', 'match' => 'company.*', 'icon' => 'briefcase-business', 'label' => 'Minha empresa', 'id' => 'nav-company']
+            : ['route' => 'organization.show', 'match' => 'organization.*', 'icon' => 'building-2', 'label' => 'Meu órgão', 'id' => 'nav-organization'],
     ] : [];
     $status = $tenant?->subscriptionStatus();
     $initials = collect(preg_split('/\s+/', trim($user->name)))->filter()->take(2)->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('');
@@ -78,7 +82,7 @@
                 </a>
             @endforeach
             @if ($manageNav !== [])
-                <p class="px-3 pb-1 pt-5 text-[11px] font-semibold uppercase tracking-wider text-ink-300" :class="collapsed && 'lg:sr-only'">Gestão do órgão</p>
+                <p class="px-3 pb-1 pt-5 text-[11px] font-semibold uppercase tracking-wider text-ink-300" :class="collapsed && 'lg:sr-only'">{{ $tenant?->isCompany() ? 'Gestão da empresa' : 'Gestão do órgão' }}</p>
                 @foreach ($manageNav as $item)
                     <a id="{{ $item['id'] }}" href="{{ route($item['route']) }}" class="nav-link" title="{{ $item['label'] }}" @if (request()->routeIs($item['match'])) aria-current="page" @endif>
                         <x-icon :name="$item['icon']" /><span :class="collapsed && 'lg:sr-only'">{{ $item['label'] }}</span>

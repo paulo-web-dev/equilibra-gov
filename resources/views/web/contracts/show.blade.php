@@ -5,11 +5,13 @@
 @extends('web.layout')
 @section('title', 'Contrato '.($contract->number ?? $contract->id))
 @section('content')
-<nav aria-label="Trilha" class="mb-2 text-sm"><a href="{{ route('contracts.index') }}">Contratos</a> <span class="text-slate-500">›</span> <span class="text-slate-700">{{ $contract->number ?? '#'.$contract->id }}</span></nav>
+@php $company = auth()->user()->tenant?->isCompany(); @endphp
+<nav aria-label="Trilha" class="mb-2 text-sm"><a href="{{ route('contracts.index') }}">{{ $company ? 'Meus contratos' : 'Contratos' }}</a> <span class="text-slate-500">›</span> <span class="text-slate-700">{{ $contract->number ?? '#'.$contract->id }}</span></nav>
 <div class="page-head">
     <div class="min-w-0">
         <h1>Contrato {{ $contract->number ?? '#'.$contract->id }}</h1>
         <p class="muted">{{ $contract->object }}</p>
+        @if ($company)<p class="m-0 text-sm text-slate-700" data-testid="contratante"><x-icon name="landmark" class="h-4 w-4" /> Contratante: <strong>{{ $contract->contracting_party_name ?? 'não informado' }}</strong>@if ($contract->contracting_party_cnpj) · CNPJ {{ \App\Support\Cnpj::format($contract->contracting_party_cnpj) }}@endif</p>@endif
     </div>
     <div class="actions">
         @if ($report)
@@ -18,6 +20,10 @@
         @can('analyze', $contract)<form method="POST" action="{{ route('contracts.analyze', $contract) }}">@csrf<button class="btn secondary" type="submit"><x-icon name="refresh-cw" /> Refazer análise</button></form>@endcan
     </div>
 </div>
+
+@if ($company)
+    @include('web.contracts.partials.company-data')
+@endif
 
 @if (! $report)
     <x-empty-state icon="chart-column" title="Este contrato ainda não tem análise">
@@ -41,12 +47,16 @@
         <div class="relative grid gap-6 p-6 sm:p-8 lg:grid-cols-[1.3fr_1fr]">
             <div>
                 @if (session('just_analyzed'))<p class="badge info mb-3"><x-icon name="sparkles" /> Análise concluída agora</p>@endif
-                <p class="eyebrow m-0">Veredito da análise</p>
+                <p class="eyebrow m-0">{{ $company ? 'Veredito para a sua empresa' : 'Veredito da análise' }}</p>
                 <h2 id="veredito-titulo" class="verdict-text mt-1 flex items-center gap-3 text-3xl font-bold sm:text-4xl">
                     <span class="verdict-bar grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-white"><x-icon :name="$icons[$category]" class="h-7 w-7" /></span>
-                    {{ $rec['category_label'] }}
+                    {{ $report['contractor_view']['headline'] ?? $rec['category_label'] }}
                 </h2>
-                <p class="mt-3 text-base text-slate-800">{{ $report['summary']['who'] }}</p>
+                <p class="mt-3 text-base text-slate-800">{{ $report['contractor_view']['description'] ?? $report['summary']['who'] }}</p>
+                @if ($report['contractor_view']['claim_kind'] ?? null)
+                    @php $claimKind = \App\Enums\ClaimKind::from($report['contractor_view']['claim_kind']); @endphp
+                    <p class="mt-3"><a class="btn" data-testid="acao-pleito" href="{{ route('claims.show', [$contract, $claimKind->slug()]) }}"><x-icon name="{{ $claimKind === \App\Enums\ClaimKind::Request ? 'file-pen' : 'shield-alert' }}" /> {{ $claimKind === \App\Enums\ClaimKind::Request ? 'Gerar o pedido de reequilíbrio' : 'Preparar a manifestação' }}</a></p>
+                @endif
                 <div class="mt-3 flex flex-wrap items-center gap-2">
                     <span class="badge">{{ $rec['actor_label'] }}</span>
                     @if ($rec['priority'])<span @class(['badge', 'bad' => $rec['priority'] === 'prioritario'])>{{ $rec['priority_label'] }}</span>@endif

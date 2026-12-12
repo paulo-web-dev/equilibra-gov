@@ -8,6 +8,7 @@ use App\Enums\GovernmentSphere;
 use App\Enums\PublicBodySubtype;
 use App\Enums\SubscriptionPlan;
 use App\Enums\SubscriptionStatus;
+use App\Enums\TaxRegime;
 use App\Enums\TenantType;
 use App\Support\Cnpj;
 use Database\Factories\TenantFactory;
@@ -36,6 +37,11 @@ use InvalidArgumentException;
  * @property SubscriptionPlan|null $plan
  * @property int|null $max_users null = no limit
  * @property int|null $max_analyses_per_year null = no limit
+ * @property int|null $max_contracts null = no limit (contracts registered in the account)
+ * @property TaxRegime|null $tax_regime company: regime informed by the company itself
+ * @property string|null $cnae_code company: main CNAE, from the Receita Federal
+ * @property string|null $cnae_description
+ * @property array<string, mixed>|null $registry company: Receita Federal snapshot (CompanyRegistration::toArray)
  * @property Carbon|null $subscription_starts_on
  * @property Carbon|null $subscription_ends_on
  * @property SubscriptionStatus $subscription_status as set by the super admin; see subscriptionStatus()
@@ -52,6 +58,11 @@ class Tenant extends Model
         'plan' => null,
         'max_users' => null,
         'max_analyses_per_year' => null,
+        'max_contracts' => null,
+        'tax_regime' => null,
+        'cnae_code' => null,
+        'cnae_description' => null,
+        'registry' => null,
         'subscription_starts_on' => null,
         'subscription_ends_on' => null,
         'subscription_status' => 'ativo',
@@ -81,6 +92,9 @@ class Tenant extends Model
             'plan' => SubscriptionPlan::class,
             'max_users' => 'integer',
             'max_analyses_per_year' => 'integer',
+            'max_contracts' => 'integer',
+            'tax_regime' => TaxRegime::class,
+            'registry' => 'array',
             'subscription_starts_on' => DateOnly::class,
             'subscription_ends_on' => DateOnly::class,
             'subscription_status' => SubscriptionStatus::class,
@@ -101,6 +115,14 @@ class Tenant extends Model
 
             if ($tenant->type === TenantType::Company && ($tenant->subtype !== null || $tenant->sphere !== null)) {
                 throw new InvalidArgumentException('Empresa não possui tipo nem esfera de órgão público.');
+            }
+
+            if ($tenant->type !== TenantType::Company && $tenant->tax_regime !== null) {
+                throw new InvalidArgumentException('Regime tributário próprio só se aplica a cliente empresa.');
+            }
+
+            if ($tenant->plan !== null && ! $tenant->plan->fits($tenant->type)) {
+                throw new InvalidArgumentException("O plano \"{$tenant->plan->label()}\" não se aplica a {$tenant->type->label()}.");
             }
 
             if ($tenant->subscription_starts_on !== null && $tenant->subscription_ends_on !== null
@@ -172,6 +194,11 @@ class Tenant extends Model
         return $this->isPublicBody()
             ? collect([$this->subtype?->label(), $this->sphere?->label()])->filter()->implode(' · ')
             : $this->type->label();
+    }
+
+    public function isCompany(): bool
+    {
+        return $this->type === TenantType::Company;
     }
 
     public function isPublicBody(): bool

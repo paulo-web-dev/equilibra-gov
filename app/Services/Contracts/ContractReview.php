@@ -13,8 +13,10 @@ use App\Models\Contract;
 use App\Models\ExtractedField;
 use App\Models\ExtractedFieldRevision;
 use App\Models\Supplier;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Platform\PlanUsage;
+use App\Tenancy\TenantContext;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -193,6 +195,13 @@ final class ContractReview
             $supplier->legal_name = $values->get('contractor_name');
             $supplier->state = $values->get('state');
             $supplier->city = $values->get('city');
+        }
+
+        // Business module: the company's own CNPJ takes the regime the company informed, unless reviewed here.
+        $tenant = Tenant::query()->find(app(TenantContext::class)->id());
+
+        if ($values->get('contractor_tax_regime') === null && $tenant?->isCompany() && $tenant->cnpj === $supplier->cnpj && $tenant->tax_regime !== null) {
+            $supplier->tax_regime = $tenant->tax_regime;
         }
 
         if ($values->get('contractor_tax_regime') !== null) {

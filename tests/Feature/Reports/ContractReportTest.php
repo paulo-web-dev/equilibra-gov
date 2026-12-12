@@ -61,7 +61,7 @@ describe('JSON', function () {
 
         $report = $this->getJson("/api/contracts/{$contract->id}/report")->assertOk()->json('data');
 
-        expect(array_keys($report))->toBe(['meta', 'header', 'summary', 'base', 'reviewed_data', 'tax_reform', 'workweek', 'recommendation', 'premises', 'disclaimer', 'responsible'])
+        expect(array_keys($report))->toBe(['meta', 'header', 'summary', 'contractor_view', 'base', 'reviewed_data', 'tax_reform', 'workweek', 'recommendation', 'premises', 'disclaimer', 'responsible'])
             // (a) header
             ->and($report['header']['public_body']['name'])->toBe('Prefeitura Municipal de Teste')
             ->and($report['header']['contract']['number'])->toBe('015/2024')

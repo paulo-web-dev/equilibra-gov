@@ -66,6 +66,14 @@ final readonly class RebalancingResult
         public array $alerts = [],
         public array $assumptions = [],
         public array $memory = [],
+        /**
+         * Price composition before and after (money, 2 places), the cost sheet of
+         * the contractor's request: direct costs, indirect costs and profit
+         * ((K − 1) × C), ISS, PIS/Cofins, IBS/CBS debit, credits and the price.
+         *
+         * @var array<string, array<string, string>>
+         */
+        public array $costSheet = [],
     ) {}
 
     public function hasAlert(string $code): bool
@@ -126,6 +134,7 @@ final readonly class RebalancingResult
                 'percent' => $this->variationPercent,
             ],
             'materials_break_even' => $this->materialsBreakEven,
+            'cost_sheet' => $this->costSheet,
             'neutral_margin' => $this->neutralMargin,
             'direction' => $this->direction === null ? null : [
                 'value' => $this->direction->value,

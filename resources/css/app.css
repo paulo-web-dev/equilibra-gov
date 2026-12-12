@@ -137,6 +137,24 @@
     .num { @apply whitespace-nowrap text-right tabular-nums; }
 
     /* Key-value list */
+    /* Business module: document preview (same blocks as the .docx and the PDF). */
+    .paper { @apply rounded-2xl border border-slate-200 bg-white px-6 py-8 font-serif text-[15px] leading-relaxed text-slate-900 shadow-card sm:px-10; }
+    .paper .doc-title { @apply mb-6 mt-0 text-center font-sans text-lg font-bold; }
+    .paper .doc-heading { @apply mb-2 mt-6 font-sans text-sm font-bold uppercase tracking-wide; }
+    .paper .doc-p { @apply mb-3 mt-0; }
+    .paper .doc-justify { @apply text-justify; }
+    .paper .doc-right { @apply text-right; }
+    .paper .doc-center { @apply text-center; }
+    .paper .doc-list { @apply mb-3 mt-0 list-none space-y-1 pl-4; }
+    .paper .doc-table { @apply mb-4 w-full border-collapse font-sans text-sm; }
+    .paper .doc-table th, .paper .doc-table td { @apply border border-slate-300 px-2 py-1 align-top; }
+    .paper .doc-table th { @apply bg-slate-50; }
+    .paper .doc-table .doc-right { @apply tabular-nums; }
+    .paper .doc-signature { @apply mt-8; }
+    .deadline-vencido { @apply border-rose-200 bg-rose-50; }
+    .deadline-urgente { @apply border-amber-300 bg-amber-50; }
+    .deadline-proximo { @apply border-amber-200 bg-amber-50/60; }
+    .deadline-futuro, .deadline-sem_data { @apply border-slate-200 bg-white; }
     .kv { @apply grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]; }
     .kv dt { @apply text-slate-600; }
     .kv dd { @apply m-0 mb-1 text-slate-900 sm:mb-0; }

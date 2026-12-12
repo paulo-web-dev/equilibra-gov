@@ -17,6 +17,9 @@ enum AuditAction: string
     case ImpersonationStarted = 'ver_como_iniciado';
     case ImpersonationEnded = 'ver_como_encerrado';
     case PasswordReset = 'senha_redefinida';
+    // Business module.
+    case CompanyProfileUpdated = 'perfil_empresa_alterado';
+    case ClaimStatusChanged = 'pleito_situacao_alterada';
 
     public function label(): string
     {
@@ -33,6 +36,8 @@ enum AuditAction: string
             self::ImpersonationStarted => '"Entrar como" iniciado',
             self::ImpersonationEnded => '"Entrar como" encerrado',
             self::PasswordReset => 'Senha redefinida',
+            self::CompanyProfileUpdated => 'Perfil fiscal da empresa alterado',
+            self::ClaimStatusChanged => 'Situação do pleito alterada',
         };
     }
 }

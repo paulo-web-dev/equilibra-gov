@@ -9,6 +9,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\ContractRequest;
 use App\Http\Resources\ContractResource;
 use App\Models\Contract;
+use App\Models\Tenant;
+use App\Services\Platform\PlanUsage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -49,8 +51,9 @@ class ContractController extends Controller
         return ContractResource::collection($contracts);
     }
 
-    public function store(ContractRequest $request): JsonResponse
+    public function store(ContractRequest $request, PlanUsage $plans): JsonResponse
     {
+        $plans->ensureCanAddContract(Tenant::query()->findOrFail($request->user()->tenant_id));
         $contract = Contract::create($request->validated());
 
         return ContractResource::make($contract->load('supplier'))->response()->setStatusCode(Response::HTTP_CREATED);

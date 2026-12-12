@@ -49,6 +49,9 @@ class DatabaseSeeder extends Seeder
 
         $council = $this->demoTenant('987654320001', PublicBodySubtype::CityCouncil, 'Câmara Municipal de Exemplo (demonstração)', 'demo-camara@equilibra.gov.test');
         app(TenantContext::class)->runAs($council, fn () => $this->seedCouncilContracts());
+
+        // Business module: a fictitious cleaning company (contractor's view).
+        $this->call(DemoCompanySeeder::class);
     }
 
     private function demoTenant(string $base, PublicBodySubtype $subtype, string $name, string $email): Tenant

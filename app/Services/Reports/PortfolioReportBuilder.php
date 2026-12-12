@@ -82,6 +82,7 @@ final class PortfolioReportBuilder
             'object' => $contract->object,
             'status' => $contract->status->value,
             'supplier' => $contract->supplier?->legal_name,
+            'contracting_party' => $contract->contracting_party_name,
             'tax_regime' => $contract->supplier?->tax_regime?->value,
             'tax_regime_label' => $contract->supplier?->tax_regime?->label() ?? 'Não informado',
             'ends_on' => $contract->ends_on?->toDateString(),

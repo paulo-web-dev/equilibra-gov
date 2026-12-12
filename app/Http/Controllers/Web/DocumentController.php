@@ -11,7 +11,9 @@ use App\Http\Requests\WebDocumentUploadRequest;
 use App\Jobs\ExtractContractDocument;
 use App\Models\Contract;
 use App\Models\ContractDocument;
+use App\Models\Tenant;
 use App\Services\Contracts\DocumentIntake;
+use App\Services\Platform\PlanUsage;
 use App\Support\UploadLimits;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -44,7 +46,7 @@ class DocumentController extends Controller
      * Several files without a draft chosen open one empty draft first, so the
      * extractions (which run later, in the queue) consolidate into it.
      */
-    public function store(WebDocumentUploadRequest $request, DocumentIntake $intake): RedirectResponse
+    public function store(WebDocumentUploadRequest $request, DocumentIntake $intake, PlanUsage $plans): RedirectResponse
     {
         $type = $request->filled('type') ? DocumentType::from($request->input('type')) : null;
         $contract = $request->filled('contract_id') ? Contract::findOrFail($request->integer('contract_id')) : null;
@@ -52,6 +54,12 @@ class DocumentController extends Controller
         $opened = null;
 
         if ($contract === null && count($request->file('files')) > 1) {
+            try {
+                $plans->ensureCanAddContract(Tenant::query()->findOrFail($request->user()->tenant_id));
+            } catch (BusinessRuleViolation $e) {
+                return redirect()->route('documents.create')->with('error', $e->getMessage());
+            }
+
             $contract = new Contract;
             $contract->status = ContractStatus::Draft; // not mass assignable
             $contract->save();

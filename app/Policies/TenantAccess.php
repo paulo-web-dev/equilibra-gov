@@ -71,6 +71,6 @@ final class TenantAccess
 
         return $user->isManager()
             ? Response::allow()
-            : Response::deny('Acesso restrito ao gestor do órgão.');
+            : Response::deny($user->tenant?->isCompany() ? 'Acesso restrito ao gestor da empresa.' : 'Acesso restrito ao gestor do órgão.');
     }
 }

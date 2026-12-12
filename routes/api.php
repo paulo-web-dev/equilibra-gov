@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AccessTokenController;
 use App\Http\Controllers\Api\ContractAnalysisController;
+use App\Http\Controllers\Api\ContractClaimController;
 use App\Http\Controllers\Api\ContractController;
 use App\Http\Controllers\Api\ContractDocumentController;
 use App\Http\Controllers\Api\ContractEnrichmentController;
@@ -60,4 +61,12 @@ Route::middleware(['auth:sanctum', 'tenant'])->name('api.')->group(function () {
     // Reports from the latest analysis (?format=json|pdf).
     Route::get('/contracts/{contract}/report', ContractReportController::class)->name('contracts.report');
     Route::get('/reports/portfolio', PortfolioReportController::class)->name('reports.portfolio');
+
+    // Business module (company clients only): request (art. 376) or reply (art. 375) of a contract.
+    Route::middleware('tenant_type:empresa')->group(function () {
+        $kinds = ['pedido_reequilibrio', 'manifestacao_reducao', 'pedido', 'manifestacao'];
+        Route::get('/contracts/{contract}/claims/{kind}', [ContractClaimController::class, 'show'])->whereIn('kind', $kinds)->name('contracts.claims.show');
+        Route::patch('/contracts/{contract}/claims/{kind}', [ContractClaimController::class, 'update'])->whereIn('kind', $kinds)->can('claim', 'contract')->name('contracts.claims.update');
+        Route::get('/contracts/{contract}/claims/{kind}/document', [ContractClaimController::class, 'document'])->whereIn('kind', $kinds)->name('contracts.claims.document');
+    });
 });

@@ -39,6 +39,7 @@ export const ICONS = [
     'hourglass', 'file-check', 'lock', 'mail', 'zoom-in', 'zoom-out', 'history', 'rotate-ccw', 'circle-dashed',
     'hard-hat', 'database', 'square-check', 'square', 'graduation-cap', 'file-warning', 'loader-circle',
     'user-plus', 'user-cog', 'user-x', 'user-check', 'key-round', 'send', 'gauge', 'bot', 'calendar-x', 'briefcase-business',
+    'file-pen', 'hand-coins', 'shield-alert', 'clipboard-check', 'alarm-clock', 'file-type', 'circle-x',
 ];
 rmSync('resources/svg/lucide', { recursive: true, force: true });
 for (const icon of ICONS) {

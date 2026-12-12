@@ -5,6 +5,8 @@ use App\Http\Controllers\Web\Admin\PlatformDashboardController;
 use App\Http\Controllers\Web\Admin\TaxParameterController;
 use App\Http\Controllers\Web\Admin\TenantController;
 use App\Http\Controllers\Web\AuthController;
+use App\Http\Controllers\Web\ClaimController;
+use App\Http\Controllers\Web\CompanyController;
 use App\Http\Controllers\Web\ContractController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\DocumentController;
@@ -77,7 +79,21 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::post('/usuarios/{member}/desativar', [TeamController::class, 'deactivate'])->whereNumber('member')->name('users.deactivate');
     Route::post('/usuarios/{member}/reativar', [TeamController::class, 'reactivate'])->whereNumber('member')->name('users.reactivate');
     Route::post('/usuarios/{member}/reenviar-convite', [TeamController::class, 'resend'])->whereNumber('member')->name('users.resend');
-    Route::get('/meu-orgao', OrganizationController::class)->name('organization.show');
+    Route::get('/meu-orgao', OrganizationController::class)->middleware('tenant_type:orgao_publico')->name('organization.show');
+
+    // Business module (company clients only; 404 for a public body).
+    Route::middleware('tenant_type:empresa')->group(function () {
+        Route::get('/pleitos', [ClaimController::class, 'index'])->name('claims.index');
+        Route::get('/contratos/{contract}/pleito/{kind}', [ClaimController::class, 'show'])->whereIn('kind', ['pedido', 'manifestacao'])->name('claims.show');
+        Route::put('/contratos/{contract}/pleito/{kind}', [ClaimController::class, 'update'])->whereIn('kind', ['pedido', 'manifestacao'])->can('claim', 'contract')->name('claims.update');
+        Route::put('/contratos/{contract}/pleito/{kind}/situacao', [ClaimController::class, 'status'])->whereIn('kind', ['pedido', 'manifestacao'])->can('claim', 'contract')->name('claims.status');
+        Route::get('/contratos/{contract}/pleito/{kind}/documento', [ClaimController::class, 'document'])->whereIn('kind', ['pedido', 'manifestacao'])->name('claims.document');
+        Route::put('/contratos/{contract}/dados-da-empresa', [ContractController::class, 'companyData'])->can('update', 'contract')->name('contracts.company-data');
+
+        Route::get('/minha-empresa', [CompanyController::class, 'show'])->name('company.show');
+        Route::put('/minha-empresa/regime', [CompanyController::class, 'regime'])->name('company.regime');
+        Route::post('/minha-empresa/receita', [CompanyController::class, 'refresh'])->name('company.refresh');
+    });
 });
 
 // Platform (ADM module): super admin only, no tenant (403 for everyone else).

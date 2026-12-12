@@ -38,4 +38,16 @@ class TenantPolicy
     {
         return $this->viewAny($user);
     }
+
+    /** Business module: the company's managers keep its tax profile (regime, Receita data). */
+    public function updateProfile(User $user, Tenant $tenant): Response
+    {
+        $manage = TenantAccess::manage($user, writing: true);
+
+        if ($manage->denied()) {
+            return $manage;
+        }
+
+        return $tenant->id === $user->tenant_id && $tenant->isCompany() ? Response::allow() : Response::denyAsNotFound('Recurso não encontrado.');
+    }
 }

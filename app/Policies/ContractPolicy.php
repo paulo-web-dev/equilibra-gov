@@ -49,4 +49,16 @@ class ContractPolicy
     {
         return TenantAccess::write($user, $contract);
     }
+
+    /** Business module: the company's request or reply for this contract (write). */
+    public function claim(User $user, Contract $contract): Response
+    {
+        $access = TenantAccess::write($user, $contract);
+
+        if ($access->denied()) {
+            return $access;
+        }
+
+        return $user->tenant?->isCompany() ? Response::allow() : Response::denyAsNotFound();
+    }
 }

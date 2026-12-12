@@ -32,6 +32,12 @@ class TenantResource extends JsonResource
             'subscription_status_label' => $this->subscriptionStatus()->label(),
             'subscription_ends_on' => $this->subscription_ends_on?->toDateString(),
             'read_only' => $this->isReadOnly(),
+            // Business module: the company's own tax profile.
+            'tax_regime' => $this->tax_regime?->value,
+            'tax_regime_label' => $this->tax_regime?->label(),
+            'cnae_code' => $this->cnae_code,
+            'cnae_description' => $this->cnae_description,
+            'max_contracts' => $this->max_contracts,
         ];
     }
 }

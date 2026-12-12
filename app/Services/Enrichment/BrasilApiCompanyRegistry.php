@@ -92,6 +92,8 @@ final class BrasilApiCompanyRegistry implements CompanyRegistry
             city: self::text($data['municipio'] ?? null),
             state: self::text($data['uf'] ?? null),
             ibgeCityCode: isset($data['codigo_municipio_ibge']) && preg_match('/^\d{7}$/', (string) $data['codigo_municipio_ibge']) ? (string) $data['codigo_municipio_ibge'] : null,
+            cnaeCode: isset($data['cnae_fiscal']) && preg_match('/^\d{5,7}$/', (string) $data['cnae_fiscal']) ? str_pad((string) $data['cnae_fiscal'], 7, '0', STR_PAD_LEFT) : null,
+            cnaeDescription: self::text($data['cnae_fiscal_descricao'] ?? null),
         );
     }
 

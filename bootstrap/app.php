@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureSuperAdmin;
+use App\Http\Middleware\EnsureTenantType;
 use App\Http\Middleware\SetCurrentTenant;
 use App\Support\UploadLimits;
 use Illuminate\Auth\AuthenticationException;
@@ -28,6 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'tenant' => SetCurrentTenant::class,
             'super_admin' => EnsureSuperAdmin::class,
+            'tenant_type' => EnsureTenantType::class,
         ]);
 
         // The tenant must be known before route-model binding runs, otherwise

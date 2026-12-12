@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Exceptions\BusinessRuleViolation;
 use App\Http\Controllers\Controller;
 use App\Models\Contract;
+use App\Services\Company\ContractCompanyData;
 use App\Services\Contracts\ContractAnalyzer;
 use App\Services\Platform\PlanUsage;
 use App\Services\Reports\ContractReportBuilder;
@@ -71,5 +72,26 @@ class ContractController extends Controller
         return redirect()->to(route('contracts.show', $contract).'#veredito')
             ->with('status', 'Análise refeita com os parâmetros atuais.')
             ->with('just_analyzed', true);
+    }
+
+    /** Business module: contracting body, employees and the PIS/Cofins regime of the revenue. */
+    public function companyData(Request $request, Contract $contract, ContractCompanyData $data): RedirectResponse
+    {
+        $input = $request->validate([
+            'contracting_party_name' => ['nullable', 'string', 'max:255'],
+            'contracting_party_cnpj' => ['nullable', 'string', 'max:20'],
+            'employee_count' => ['nullable', 'integer', 'min:0', 'max:100000'],
+            'real_profit_cumulative_revenue' => ['nullable', 'in:0,1'],
+        ]);
+
+        try {
+            $changed = $data->update($contract, $input);
+        } catch (BusinessRuleViolation $e) {
+            return back()->withErrors($e->errors() ?: ['company_data' => $e->getMessage()], 'companyData')->withInput();
+        }
+
+        return redirect()->route('contracts.show', $contract)->with('status', $changed
+            ? 'Dados salvos. Eles mudam o cálculo: use "Refazer análise" para atualizar o resultado.'
+            : 'Dados salvos.');
     }
 }

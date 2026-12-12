@@ -125,3 +125,55 @@ function platformConfirmFields(Contract $contract, User $user): void
         }
     });
 }
+/*
+| Business module helpers: analyzed contracts of a company, one per verdict
+| (same figures as the DemoCompanySeeder and the reference values).
+*/
+
+/** Lucro real, 10% materials, 75% labor (reference cleaning): the public body can reduce ex officio. */
+function businessReductionContract(Tenant $company, string $number = 'EMP-RED/2024'): Contract
+{
+    return businessContract($company, $number, TaxRegime::RealProfit, [
+        'materials_share' => '10.0000',
+        'labor_share' => '75.0000',
+        'contracting_party_name' => 'Câmara Municipal de Lago Claro',
+        'employee_count' => 20,
+        'has_employee' => true,
+    ]);
+}
+
+/** Lucro real with the revenue of the contract in the cumulative regime, no materials: right to ask. */
+function businessIncreaseContract(Tenant $company, string $number = 'EMP-AUM/2024'): Contract
+{
+    return businessContract($company, $number, TaxRegime::RealProfit, [
+        'materials_share' => '0.0000',
+        'labor_share' => '80.0000',
+        'contracting_party_name' => 'Prefeitura Municipal de Vale Verde',
+        'real_profit_cumulative_revenue' => true,
+        'employee_count' => 12,
+        'has_employee' => true,
+    ]);
+}
+
+/** @param array<string, mixed> $attributes */
+function businessContract(Tenant $company, string $number, TaxRegime $regime, array $attributes): Contract
+{
+    return app(TenantContext::class)->runAs($company, function () use ($number, $regime, $attributes) {
+        $contract = Contract::factory()->dedicatedLabor()->for(Supplier::factory()->regime($regime))->create([
+            'number' => $number,
+            'object' => 'Serviços contínuos de limpeza e conservação',
+            'total_value' => '3000000.00',
+            'monthly_value' => '83333.33',
+            'starts_on' => '2025-01-01',
+            'ends_on' => '2027-12-31',
+            'proposal_date' => '2024-06-10',
+            'iss_rate' => '5.0000',
+            'cct_weekly_hours' => '44.00',
+            'cct_monthly_divisor' => '220.00',
+            ...$attributes,
+        ]);
+        app(ContractAnalyzer::class)->run($contract);
+
+        return $contract;
+    });
+}

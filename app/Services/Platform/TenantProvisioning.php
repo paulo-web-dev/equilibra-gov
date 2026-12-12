@@ -30,7 +30,7 @@ final class TenantProvisioning
     public const REGISTRATION_FIELDS = ['type', 'subtype', 'sphere', 'legal_name', 'cnpj', 'city', 'state', 'ibge_city_code', 'population'];
 
     /** Plan, limits and subscription (plano_alterado). */
-    public const PLAN_FIELDS = ['plan', 'max_users', 'max_analyses_per_year', 'subscription_starts_on', 'subscription_ends_on', 'subscription_status'];
+    public const PLAN_FIELDS = ['plan', 'max_users', 'max_analyses_per_year', 'max_contracts', 'subscription_starts_on', 'subscription_ends_on', 'subscription_status'];
 
     public function __construct(
         private readonly TenantUsers $users,
@@ -127,6 +127,7 @@ final class TenantProvisioning
             'plan' => $plan,
             'max_users' => self::limit($data, 'max_users', $defaults['max_users']),
             'max_analyses_per_year' => self::limit($data, 'max_analyses_per_year', $defaults['max_analyses_per_year']),
+            'max_contracts' => self::limit($data, 'max_contracts', $defaults['max_contracts']),
             'subscription_starts_on' => $data['subscription_starts_on'] ?? null ?: null,
             'subscription_ends_on' => $data['subscription_ends_on'] ?? null ?: null,
             'subscription_status' => SubscriptionStatus::from($data['subscription_status'] ?? SubscriptionStatus::Active->value),

@@ -34,6 +34,8 @@ final class BrasilApiFake
             'situacao_cadastral' => 2,
             'descricao_situacao_cadastral' => 'ATIVA',
             'data_situacao_cadastral' => '2010-03-01',
+            'cnae_fiscal' => 8121400,
+            'cnae_fiscal_descricao' => 'Limpeza em prédios e em domicílios',
             'opcao_pelo_simples' => false,
             'data_opcao_pelo_simples' => null,
             'data_exclusao_do_simples' => null,

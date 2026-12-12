@@ -24,7 +24,7 @@
     <div class="brand">Equilibra.gov · Relatório do contrato</div>
     <h1>Contrato {{ $h['contract']['number'] ?? '—' }}</h1>
     <table class="kv">
-        <tr><th>Órgão</th><td>{{ $h['public_body']['name'] }}@if($h['public_body']['subtype_label']) · {{ $h['public_body']['subtype_label'] }}@endif · CNPJ {{ $h['public_body']['cnpj'] }} · {{ $h['public_body']['city'] }}/{{ $h['public_body']['state'] }}</td></tr>
+        <tr><th>{{ ($h['perspective'] ?? 'orgao') === 'contratada' ? 'Órgão contratante' : 'Órgão' }}</th><td>{{ $h['public_body']['name'] }}@if($h['public_body']['subtype_label']) · {{ $h['public_body']['subtype_label'] }}@endif @if($h['public_body']['cnpj']) · CNPJ {{ $h['public_body']['cnpj'] }}@endif @if($h['public_body']['city']) · {{ $h['public_body']['city'] }}/{{ $h['public_body']['state'] }}@endif</td></tr>
         <tr><th>Objeto</th><td>{{ $h['contract']['object'] }}</td></tr>
         <tr><th>Categoria</th><td>{{ $h['contract']['category_label'] ?? '—' }}</td></tr>
         <tr><th>Vigência</th><td>{{ F::date($h['contract']['starts_on']) }} a {{ F::date($h['contract']['ends_on']) }} · proposta de {{ F::date($h['contract']['proposal_date']) }}</td></tr>
@@ -38,6 +38,9 @@
 
 <div class="summary cat-{{ $rec['category'] }}">
     <div class="tag">{{ $rec['category_label'] }}@if($rec['priority_label']) · {{ $rec['priority_label'] }}@endif</div>
+    @if ($report['contractor_view'] ?? null)
+        <p><strong>Para a sua empresa: {{ $report['contractor_view']['headline'] }}.</strong> {{ $report['contractor_view']['description'] }}</p>
+    @endif
     <p><strong>Quem age:</strong> {{ $report['summary']['who'] }}</p>
     <p><strong>Impacto:</strong> {{ $report['summary']['impact'] }}</p>
     <p><strong>Prazo:</strong> {{ $report['summary']['deadline'] }}</p>
@@ -54,7 +57,7 @@
     <ol>@foreach ($rec['steps'] as $s)<li>{{ $s }}</li>@endforeach</ol>
 @endif
 @if ($rec['documents'] !== [])
-    <p class="label">Documentos a pedir à contratada</p>
+    <p class="label">{{ ($h['perspective'] ?? 'orgao') === 'contratada' ? 'Documentos para instruir o pedido ou a manifestação' : 'Documentos a pedir à contratada' }}</p>
     <ul class="check">@foreach ($rec['documents'] as $d)<li>{{ $d }}</li>@endforeach</ul>
 @endif
 

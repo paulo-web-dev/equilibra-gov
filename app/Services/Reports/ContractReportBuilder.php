@@ -16,10 +16,13 @@ use App\Domain\Workweek\EmployeeRequirement;
 use App\Domain\Workweek\WorkweekSimulator;
 use App\Enums\AlertLevel;
 use App\Enums\BalanceMethod;
+use App\Enums\ClaimKind;
 use App\Enums\ContractCategory;
 use App\Enums\NormativeStatus;
+use App\Enums\ReportCategory;
 use App\Enums\TaxRegime;
 use App\Enums\TaxScenario;
+use App\Enums\TenantType;
 use App\Exceptions\BusinessRuleViolation;
 use App\Models\Analysis;
 use App\Models\Contract;
@@ -91,6 +94,8 @@ final class ContractReportBuilder
             ],
             'header' => $this->header($contract, $tenant),
             'summary' => $recommendation['summary'],
+            // The verdict in the company's own words (Business module); null for a public body.
+            'contractor_view' => $tenant->isCompany() ? $this->contractorView($recommendation) : null,
             'base' => $base,
             'reviewed_data' => $this->reviewedData($contract),
             'tax_reform' => $this->taxReform($analyses),
@@ -100,6 +105,25 @@ final class ContractReportBuilder
             'disclaimer' => self::DISCLAIMER,
             // Filled in by hand on the printed report.
             'responsible' => ['name' => null, 'role' => null, 'date' => null],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $recommendation
+     * @return array<string, mixed>
+     */
+    private function contractorView(array $recommendation): array
+    {
+        $category = ReportCategory::from($recommendation['category']);
+        $kind = ClaimKind::forCategory($category);
+
+        return [
+            'category' => $category->value,
+            'label' => $category->labelFor(TenantType::Company),
+            'headline' => $category->contractorHeadline(),
+            'description' => $category->contractorDescription(),
+            'claim_kind' => $kind?->value,
+            'claim_kind_label' => $kind?->label(),
         ];
     }
 
@@ -138,7 +162,8 @@ final class ContractReportBuilder
         $applying = array_values(array_filter($workweek['stages'] ?? [], fn (array $s) => $s['applies']));
 
         return new RecommendationInput(
-            publicBodyName: $tenant->legal_name,
+            // A company's contract: the public body is the contracting party, not the client.
+            publicBodyName: $tenant->isCompany() ? ($contract->contracting_party_name ?? 'O órgão contratante') : $tenant->legal_name,
             hasAnalysis: $any !== null,
             taxRegime: $contract->supplier?->tax_regime,
             principal: $principal === null ? null : $this->outcome($principal),
@@ -224,15 +249,26 @@ final class ContractReportBuilder
         $cnpjStep = $contract->enrichment['cnpj'] ?? null;
         $registry = $cnpjStep['data'] ?? [];
 
+        // Business module: the client is the contractor; the public body is the contract's party.
+        $publicBody = $tenant->isCompany() ? [
+            'name' => $contract->contracting_party_name ?? 'Órgão contratante não informado',
+            'subtype' => null,
+            'subtype_label' => null,
+            'cnpj' => $contract->contracting_party_cnpj === null ? null : Cnpj::format($contract->contracting_party_cnpj),
+            'city' => $contract->city,
+            'state' => $contract->state,
+        ] : [
+            'name' => $tenant->legal_name,
+            'subtype' => $tenant->subtype?->value,
+            'subtype_label' => $tenant->subtype?->label(),
+            'cnpj' => Cnpj::format($tenant->cnpj),
+            'city' => $tenant->city,
+            'state' => $tenant->state->value,
+        ];
+
         return [
-            'public_body' => [
-                'name' => $tenant->legal_name,
-                'subtype' => $tenant->subtype?->value,
-                'subtype_label' => $tenant->subtype?->label(),
-                'cnpj' => Cnpj::format($tenant->cnpj),
-                'city' => $tenant->city,
-                'state' => $tenant->state->value,
-            ],
+            'perspective' => $tenant->isCompany() ? 'contratada' : 'orgao',
+            'public_body' => $publicBody,
             'contract' => [
                 'id' => $contract->id,
                 'number' => $contract->number,

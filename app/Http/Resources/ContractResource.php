@@ -60,6 +60,11 @@ class ContractResource extends JsonResource
             'has_employee_label' => match ($this->has_employee) {
                 true => 'Sim', false => 'Não', default => 'Não informado'
             },
+            // Business module: what the company keeps about the contract it executes.
+            'contracting_party_name' => $this->contracting_party_name,
+            'contracting_party_cnpj' => $this->contracting_party_cnpj,
+            'employee_count' => $this->employee_count,
+            'real_profit_cumulative_revenue' => $this->real_profit_cumulative_revenue,
             'reviewed_at' => $this->reviewed_at?->toIso8601String(),
             'enrichment' => $this->enrichment,
             'created_at' => $this->created_at?->toIso8601String(),

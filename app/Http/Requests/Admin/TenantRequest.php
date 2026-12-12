@@ -28,7 +28,7 @@ class TenantRequest extends FormRequest
             $this->merge(['cnpj' => Cnpj::normalize($this->input('cnpj'))]);
         }
 
-        foreach (['population', 'max_users', 'max_analyses_per_year'] as $key) {
+        foreach (['population', 'max_users', 'max_analyses_per_year', 'max_contracts'] as $key) {
             if (is_string($this->input($key))) {
                 $this->merge([$key => preg_replace('/[.\s]/', '', $this->input($key))]);
             }
@@ -54,9 +54,19 @@ class TenantRequest extends FormRequest
             'city' => ['required', 'string', 'max:255'],
             'state' => ['required', Rule::enum(BrazilianState::class)],
             'population' => ['nullable', 'integer', 'min:1', 'max:20000000'],
-            'plan' => ['nullable', Rule::enum(SubscriptionPlan::class)],
+            'plan' => ['nullable', Rule::enum(SubscriptionPlan::class), function (string $attribute, mixed $value, \Closure $fail) {
+                $plan = SubscriptionPlan::tryFrom((string) $value);
+                $type = TenantType::tryFrom((string) $this->input('type'));
+
+                if ($plan !== null && $type !== null && ! $plan->fits($type)) {
+                    $fail($type === TenantType::Company
+                        ? 'Empresa usa os planos Gratuito, Pro, Terceirização ou Personalizado.'
+                        : 'Órgão público não usa plano de empresa.');
+                }
+            }],
             'max_users' => $limit,
             'max_analyses_per_year' => $limit,
+            'max_contracts' => $limit,
             'subscription_starts_on' => ['nullable', 'date_format:Y-m-d'],
             'subscription_ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:subscription_starts_on'],
             'subscription_status' => ['required', Rule::enum(SubscriptionStatus::class)],
@@ -75,6 +85,7 @@ class TenantRequest extends FormRequest
             'plan' => 'plano',
             'max_users' => 'máximo de usuários',
             'max_analyses_per_year' => 'contratos analisados por ano',
+            'max_contracts' => 'contratos cadastrados',
             'subscription_starts_on' => 'início da assinatura',
             'subscription_ends_on' => 'fim da assinatura',
             'subscription_status' => 'situação da assinatura',

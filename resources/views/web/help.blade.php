@@ -2,6 +2,10 @@
 @extends('web.layout')
 @section('title', 'Como usar')
 @section('content')
+@php $company = auth()->user()->tenant?->isCompany() ?? false; @endphp
+@if ($company)
+    @include('web.help-company')
+@else
 <div class="page-head">
     <div>
         <p class="eyebrow">Guia do sistema</p>
@@ -118,6 +122,8 @@
     </div>
 </section>
 
+@endif
+
 {{-- Profiles, users and subscription --}}
 <section class="mt-10" aria-labelledby="perfis-titulo" data-testid="ajuda-perfis">
     <h2 id="perfis-titulo" class="text-xl">Perfis, usuários e assinatura</h2>
@@ -131,8 +137,13 @@
     </div>
     <ul class="mt-4 list-disc space-y-1 pl-5 text-sm text-slate-700">
         <li><strong>Convite:</strong> o gestor convida em <em>Usuários</em>; o convidado recebe um e-mail com o link para definir a senha (vale 7 dias; o gestor pode reenviar). Esqueceu a senha? Use "Esqueci a senha" na tela de login.</li>
+        @if ($company)
+            <li><strong>Planos da empresa:</strong> Gratuito (1 contrato), Pro e Terceirização, com limite de contratos cadastrados (rascunhos incluídos) e de usuários. No limite, o envio de um contrato novo ou o convite ficam bloqueados com o aviso.</li>
+            <li><strong>Assinatura:</strong> suspensa ou vencida deixa a empresa só com leitura (painel, contratos, pleitos e documentos continuam abertos). A situação, o plano e o uso aparecem em <em>Minha empresa</em>.</li>
+        @else
         <li><strong>Limites do plano:</strong> número de usuários (ativos e convites pendentes) e de contratos analisados no ano. No limite, o convite ou a análise de um contrato novo ficam bloqueados com o aviso; reanalisar um contrato já contado no ano não consome o limite.</li>
         <li><strong>Assinatura:</strong> suspensa ou vencida deixa o órgão só com leitura (painel, contratos e relatórios continuam abertos). A situação, o plano e o uso aparecem em <em>Meu órgão</em>.</li>
+        @endif
         <li><strong>Auditoria:</strong> cadastro, plano, convites, mudanças de perfil, desativações e os acessos do suporte da plataforma ("entrar como", só visualização) ficam registrados com quem, o quê e quando.</li>
     </ul>
 </section>

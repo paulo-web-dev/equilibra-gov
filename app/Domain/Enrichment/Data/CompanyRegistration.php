@@ -31,6 +31,9 @@ final readonly class CompanyRegistration
         public ?string $city = null,
         public ?string $state = null,
         public ?string $ibgeCityCode = null,
+        /** Main economic activity (CNAE fiscal), 7 digits, and its description. */
+        public ?string $cnaeCode = null,
+        public ?string $cnaeDescription = null,
     ) {}
 
     public function consultedOn(): string
@@ -59,6 +62,8 @@ final readonly class CompanyRegistration
             'city' => $this->city,
             'state' => $this->state,
             'ibge_city_code' => $this->ibgeCityCode,
+            'cnae_code' => $this->cnaeCode,
+            'cnae_description' => $this->cnaeDescription,
         ];
     }
 
@@ -83,6 +88,8 @@ final readonly class CompanyRegistration
             city: $data['city'] ?? null,
             state: $data['state'] ?? null,
             ibgeCityCode: $data['ibge_city_code'] ?? null,
+            cnaeCode: $data['cnae_code'] ?? null,
+            cnaeDescription: $data['cnae_description'] ?? null,
         );
     }
 }

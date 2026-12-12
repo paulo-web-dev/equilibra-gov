@@ -5,7 +5,9 @@ namespace App\Services\Contracts;
 use App\Domain\Balance\BalanceEstimator;
 use App\Domain\Balance\Data\BalanceEstimate;
 use App\Domain\Balance\Data\BalanceInput;
+use App\Domain\Rebalancing\Data\MunicipalIssRule;
 use App\Domain\Rebalancing\Data\RebalancingInput;
+use App\Domain\Rebalancing\Data\RebalancingResult;
 use App\Domain\Rebalancing\Exceptions\InvalidSimulationInput;
 use App\Domain\Rebalancing\Exceptions\MissingTaxParameters;
 use App\Domain\Workweek\Data\WorkweekInput;
@@ -13,6 +15,7 @@ use App\Domain\Workweek\EmployeeRequirement;
 use App\Domain\Workweek\Exceptions\InvalidWorkweekInput;
 use App\Enums\BalanceMethod;
 use App\Enums\ContractStatus;
+use App\Enums\TaxRegime;
 use App\Enums\TaxScenario;
 use App\Exceptions\BusinessRuleViolation;
 use App\Models\Analysis;
@@ -139,6 +142,7 @@ final class ContractAnalyzer
             'cct_weekly_hours' => $contract->cct_weekly_hours,
             'has_employee' => $contract->has_employee,
             'cct_monthly_divisor' => $contract->cct_monthly_divisor,
+            'real_profit_cumulative_revenue' => $this->cumulativeRevenue($contract),
         ];
 
         if ($missing !== []) {
@@ -148,20 +152,7 @@ final class ContractAnalyzer
         $labor = $this->labor($contract, $base, $year, $missing, $inputs);
 
         try {
-            $result = $this->simulator->simulate(new RebalancingInput(
-                contractValue: $base,
-                taxRegime: $contract->supplier?->tax_regime,
-                materialsShare: $contract->materials_share,
-                issRate: $contract->iss_rate,
-                referenceYear: $year,
-                scenario: $scenario,
-                proposalDate: $contract->proposal_date?->toDateString(),
-                optsRegularIbsCbs: (bool) $contract->supplier?->opts_regular_ibs_cbs,
-                taxRiskAssignedToContractor: (bool) $contract->tax_risk_assigned_to_contractor,
-                issIncludesIbsCbs: $issRule->includesIbsCbs,
-                issBaseRuleConfirmed: $issRule->confirmed,
-                issBaseRuleSource: $issRule->source,
-            ), $labor);
+            $result = $this->simulator->simulate($this->rebalancingInput($contract, $base, $scenario, $year, $issRule), $labor);
         } catch (InvalidSimulationInput|InvalidWorkweekInput|MissingTaxParameters $e) {
             return $this->store($contract, $runUuid, $user, $scenario, $year, $inputs, [...$missing, $e->getMessage()]);
         }
@@ -187,6 +178,67 @@ final class ContractAnalyzer
             'result' => $result->toArray(),
             'created_by' => $user?->id,
         ]);
+    }
+
+    /**
+     * The engine input of a contract (tax part only), as the analysis builds it.
+     *
+     * @param  array{materials_share?: string, real_profit_cumulative_revenue?: bool}  $overrides  what-if values (sensitivity)
+     */
+    private function rebalancingInput(Contract $contract, string $base, TaxScenario $scenario, int $year, MunicipalIssRule $issRule, array $overrides = []): RebalancingInput
+    {
+        return new RebalancingInput(
+            contractValue: $base,
+            taxRegime: $contract->supplier?->tax_regime,
+            materialsShare: $overrides['materials_share'] ?? $contract->materials_share,
+            issRate: $contract->iss_rate,
+            referenceYear: $year,
+            scenario: $scenario,
+            proposalDate: $contract->proposal_date?->toDateString(),
+            optsRegularIbsCbs: (bool) $contract->supplier?->opts_regular_ibs_cbs,
+            taxRiskAssignedToContractor: (bool) $contract->tax_risk_assigned_to_contractor,
+            issIncludesIbsCbs: $issRule->includesIbsCbs,
+            issBaseRuleConfirmed: $issRule->confirmed,
+            issBaseRuleSource: $issRule->source,
+            realProfitCumulativeRevenue: $overrides['real_profit_cumulative_revenue'] ?? $this->cumulativeRevenue($contract),
+        );
+    }
+
+    /** Lucro real with the contract's revenue in the cumulative PIS/Cofins regime (art. 10 da Lei 10.833/2003). */
+    private function cumulativeRevenue(Contract $contract): bool
+    {
+        return $contract->supplier?->tax_regime === TaxRegime::RealProfit && $contract->real_profit_cumulative_revenue === true;
+    }
+
+    /**
+     * What-if of the tax part on the same base, scenario and year — used by
+     * the company's reply to a reduction (e.g. without materials credits, or
+     * with the revenue in the cumulative regime). Null when the engine cannot
+     * calculate it. Never stored.
+     *
+     * @param  array{materials_share?: string, real_profit_cumulative_revenue?: bool}  $overrides
+     */
+    public function variant(Contract $contract, TaxScenario $scenario, int $year, array $overrides): ?RebalancingResult
+    {
+        $contract->loadMissing('supplier');
+
+        if (($contract->materials_share === null && ! isset($overrides['materials_share'])) || $contract->iss_rate === null) {
+            return null;
+        }
+
+        if (($overrides['real_profit_cumulative_revenue'] ?? false) && $contract->supplier?->tax_regime !== TaxRegime::RealProfit) {
+            return null;
+        }
+
+        $base = $this->baseInputs($contract, $this->balance($contract))['base_value'];
+
+        try {
+            $result = $this->simulator->simulate($this->rebalancingInput($contract, $base, $scenario, $year, $this->simulator->issRuleFor($contract->ibge_city_code), $overrides));
+        } catch (InvalidSimulationInput|MissingTaxParameters) {
+            return null;
+        }
+
+        return $result->calculable ? $result : null;
     }
 
     /**

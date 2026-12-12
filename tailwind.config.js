@@ -22,6 +22,9 @@ module.exports = {
     safelist: [
         { pattern: /^verdict-(reduzir_de_oficio|aguardar_pedido|sem_efeito|faltam_dados)$/ },
         { pattern: /^conf-(alta|media|baixa|none)$/ },
+        { pattern: /^deadline-(vencido|urgente|proximo|futuro|sem_data)$/ },
+        { pattern: /^doc-(justify|left|right|center)$/ },
+        'neutral',
         'ok', 'warn', 'bad', 'info', 'atencao', 'impeditivo', 'informativo', 'error',
     ],
     theme: {

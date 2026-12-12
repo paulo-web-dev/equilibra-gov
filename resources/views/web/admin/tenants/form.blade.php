@@ -94,11 +94,18 @@
                 <label for="plan">Plano</label>
                 <select id="plan" name="plan">
                     <option value="">Sugerir pelo tipo e pela população</option>
-                    @foreach ($plans as $p)
-                        @php $d = $p->defaultLimits(); @endphp
-                        <option value="{{ $p->value }}" @selected($val('plan', $enumVal($tenant->plan)) === $p->value)>{{ $p->label() }} ({{ $d['max_users'] ?? '∞' }} usuários, {{ $d['max_analyses_per_year'] ?? '∞' }} contratos/ano)</option>
+                    @foreach (['Órgão público' => \App\Enums\TenantType::PublicBody, 'Empresa privada (Módulo Empresário)' => \App\Enums\TenantType::Company] as $group => $groupType)
+                        <optgroup label="{{ $group }}">
+                            @foreach (\App\Enums\SubscriptionPlan::forType($groupType) as $p)
+                                @continue($p === \App\Enums\SubscriptionPlan::Custom)
+                                @php $d = $p->defaultLimits(); @endphp
+                                <option value="{{ $p->value }}" @selected($val('plan', $enumVal($tenant->plan)) === $p->value)>{{ $p->label() }} ({{ $d['max_users'] ?? '∞' }} usuários, {{ $d['max_contracts'] !== null ? $d['max_contracts'].' contrato(s)' : ($d['max_analyses_per_year'] ?? '∞').' contratos/ano' }})</option>
+                            @endforeach
+                        </optgroup>
                     @endforeach
+                    <option value="personalizado" @selected($val('plan', $enumVal($tenant->plan)) === 'personalizado')>Personalizado (sem limites padrão; serve aos dois tipos)</option>
                 </select>
+                <p class="muted m-0 mt-1 text-xs">O plano tem de ser do tipo do cliente: empresa usa os planos Gratuito, Pro ou Terceirização.</p>
                 @error('plan')<p class="error">{{ $message }}</p>@enderror
             </div>
             <div class="field">
@@ -118,6 +125,12 @@
                 <label for="max_analyses_per_year">Contratos analisados por ano</label>
                 <input id="max_analyses_per_year" name="max_analyses_per_year" inputmode="numeric" value="{{ $val('max_analyses_per_year', $editing ? ($tenant->max_analyses_per_year ?? 'sem_limite') : '') }}" placeholder="vazio = padrão do plano">
                 @error('max_analyses_per_year')<p class="error">{{ $message }}</p>@enderror
+            </div>
+            <div class="field">
+                <label for="max_contracts">Contratos cadastrados (limite da conta)</label>
+                <input id="max_contracts" name="max_contracts" inputmode="numeric" value="{{ $val('max_contracts', $editing ? ($tenant->max_contracts ?? 'sem_limite') : '') }}" placeholder="vazio = padrão do plano">
+                <p class="muted m-0 mt-1 text-xs">Usado nos planos de empresa (Gratuito: 1 contrato). Rascunhos contam.</p>
+                @error('max_contracts')<p class="error">{{ $message }}</p>@enderror
             </div>
             <div class="field">
                 <label for="subscription_starts_on">Início da assinatura</label>

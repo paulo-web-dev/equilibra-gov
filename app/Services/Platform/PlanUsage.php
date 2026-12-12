@@ -2,6 +2,7 @@
 
 namespace App\Services\Platform;
 
+use App\Enums\ExtractionStatus;
 use App\Exceptions\BusinessRuleViolation;
 use App\Models\Analysis;
 use App\Models\Contract;
@@ -21,7 +22,7 @@ use Illuminate\Support\Collection;
 final class PlanUsage
 {
     /**
-     * @return array{users: int, max_users: int|null, analyses: int, max_analyses: int|null, ai_cost_month: string, year: int}
+     * @return array{users: int, max_users: int|null, analyses: int, max_analyses: int|null, ai_cost_month: string, year: int, contracts: int, max_contracts: int|null}
      */
     public function for(Tenant $tenant): array
     {
@@ -32,7 +33,7 @@ final class PlanUsage
      * One query per measure for the whole list (no N+1 in the client list).
      *
      * @param  Collection<int, Tenant>  $tenants
-     * @return array<int, array{users: int, max_users: int|null, analyses: int, max_analyses: int|null, ai_cost_month: string, year: int}>
+     * @return array<int, array{users: int, max_users: int|null, analyses: int, max_analyses: int|null, ai_cost_month: string, year: int, contracts: int, max_contracts: int|null}>
      */
     public function forTenants(Collection $tenants, ?Carbon $now = null): array
     {
@@ -48,6 +49,9 @@ final class PlanUsage
 
         $costs = $this->aiCosts($ids, $now->copy()->startOfMonth(), $now->copy()->endOfMonth());
 
+        $contracts = Contract::withoutGlobalScope(TenantScope::class)->whereIn('tenant_id', $ids)
+            ->selectRaw('tenant_id, count(*) as total')->groupBy('tenant_id')->pluck('total', 'tenant_id');
+
         return $tenants->mapWithKeys(fn (Tenant $t) => [$t->id => [
             'users' => (int) ($users[$t->id] ?? 0),
             'max_users' => $t->max_users,
@@ -55,6 +59,8 @@ final class PlanUsage
             'max_analyses' => $t->max_analyses_per_year,
             'ai_cost_month' => $costs[$t->id] ?? '0.0000',
             'year' => $now->year,
+            'contracts' => (int) ($contracts[$t->id] ?? 0),
+            'max_contracts' => $t->max_contracts,
         ]])->all();
     }
 
@@ -107,6 +113,40 @@ final class PlanUsage
         $this->ensureWritable($tenant);
 
         if ($message = $this->userLimitMessage($tenant)) {
+            throw new BusinessRuleViolation($message, 422);
+        }
+    }
+
+    /**
+     * Contracts that take a place in the account: every contract (drafts
+     * included) plus documents still waiting to open a draft of their own.
+     */
+    public function contractsTaken(Tenant $tenant): int
+    {
+        $contracts = Contract::withoutGlobalScope(TenantScope::class)->where('tenant_id', $tenant->id)->count();
+        $waiting = ContractDocument::withoutGlobalScope(TenantScope::class)->where('tenant_id', $tenant->id)->whereNull('contract_id')
+            ->whereIn('extraction_status', [ExtractionStatus::Pending, ExtractionStatus::Processing, ExtractionStatus::Batched])->count();
+
+        return $contracts + $waiting;
+    }
+
+    /** Message when the account is full of contracts; null when there is room. */
+    public function contractLimitMessage(Tenant $tenant): ?string
+    {
+        if ($tenant->max_contracts === null || ($taken = $this->contractsTaken($tenant)) < $tenant->max_contracts) {
+            return null;
+        }
+
+        return "Limite do plano atingido: {$taken} de {$tenant->max_contracts} ".($tenant->max_contracts === 1 ? 'contrato cadastrado' : 'contratos cadastrados')
+            .' (rascunhos incluídos). Exclua um contrato que não usa ou fale com o suporte do Equilibra.gov para mudar de plano.';
+    }
+
+    /** A new contract (or a document that opens one) over the plan is refused. */
+    public function ensureCanAddContract(Tenant $tenant): void
+    {
+        $this->ensureWritable($tenant);
+
+        if ($message = $this->contractLimitMessage($tenant)) {
             throw new BusinessRuleViolation($message, 422);
         }
     }

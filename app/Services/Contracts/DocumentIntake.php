@@ -9,7 +9,9 @@ use App\Exceptions\BusinessRuleViolation;
 use App\Jobs\ExtractContractDocument;
 use App\Models\Contract;
 use App\Models\ContractDocument;
+use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Platform\PlanUsage;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -24,6 +26,7 @@ final class DocumentIntake
     public function __construct(
         private readonly string $disk,
         private readonly string $queue,
+        private readonly PlanUsage $plans,
     ) {}
 
     /**
@@ -36,6 +39,11 @@ final class DocumentIntake
         $hash = hash_file('sha256', $file->getRealPath());
 
         $this->assertNotDuplicate($hash);
+
+        // Without a contract, the extraction opens a new draft: it counts against the plan.
+        if ($contract === null && $user->tenant_id !== null) {
+            $this->plans->ensureCanAddContract(Tenant::query()->findOrFail($user->tenant_id));
+        }
 
         $tenantId = $user->tenant_id;
         $path = Storage::disk($this->disk)->putFileAs(

@@ -153,14 +153,18 @@ return [
     | Commercial plans: default limits copied to the client when the plan is
     | chosen (the super admin may change them per client). null = no limit.
     | Users = active + pending invitations; analyses = distinct contracts
-    | analyzed in the calendar year (re-running one already counted is free).
+    | analyzed in the calendar year (re-running one already counted is free);
+    | contracts = contracts registered in the account (business plans).
     */
     'plans' => [
         'ate_10_mil' => ['max_users' => 5, 'max_analyses_per_year' => 30],
         'de_10_a_50_mil' => ['max_users' => 10, 'max_analyses_per_year' => 80],
         'acima_50_mil' => ['max_users' => 25, 'max_analyses_per_year' => 250],
         'camara' => ['max_users' => 4, 'max_analyses_per_year' => 15],
-        'empresa' => ['max_users' => 5, 'max_analyses_per_year' => 50],
+        // Business module: contracts = contracts registered in the account (drafts included).
+        'empresa_gratuito' => ['max_users' => 1, 'max_analyses_per_year' => null, 'max_contracts' => 1],
+        'empresa_pro' => ['max_users' => 3, 'max_analyses_per_year' => null, 'max_contracts' => 20],
+        'empresa_terceirizacao' => ['max_users' => 10, 'max_analyses_per_year' => null, 'max_contracts' => 150],
         'personalizado' => ['max_users' => null, 'max_analyses_per_year' => null],
     ],
 

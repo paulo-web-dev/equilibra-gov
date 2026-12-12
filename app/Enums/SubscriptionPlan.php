@@ -13,7 +13,10 @@ enum SubscriptionPlan: string
     case From10kTo50k = 'de_10_a_50_mil';
     case Above50k = 'acima_50_mil';
     case CityCouncil = 'camara';
-    case Company = 'empresa';
+    // Business module (private companies).
+    case CompanyFree = 'empresa_gratuito';
+    case CompanyPro = 'empresa_pro';
+    case Outsourcing = 'empresa_terceirizacao';
     case Custom = 'personalizado';
 
     public function label(): string
@@ -23,12 +26,14 @@ enum SubscriptionPlan: string
             self::From10kTo50k => 'Município de 10 a 50 mil habitantes',
             self::Above50k => 'Município acima de 50 mil habitantes',
             self::CityCouncil => 'Câmara Municipal',
-            self::Company => 'Empresa',
+            self::CompanyFree => 'Empresa · Gratuito (1 contrato)',
+            self::CompanyPro => 'Empresa · Pro',
+            self::Outsourcing => 'Empresa · Terceirização',
             self::Custom => 'Personalizado',
         };
     }
 
-    /** @return array{max_users: int|null, max_analyses_per_year: int|null} */
+    /** @return array{max_users: int|null, max_analyses_per_year: int|null, max_contracts: int|null} */
     public function defaultLimits(): array
     {
         $limits = config("equilibra.plans.{$this->value}", []);
@@ -36,14 +41,31 @@ enum SubscriptionPlan: string
         return [
             'max_users' => $limits['max_users'] ?? null,
             'max_analyses_per_year' => $limits['max_analyses_per_year'] ?? null,
+            'max_contracts' => $limits['max_contracts'] ?? null,
         ];
+    }
+
+    /** Whether the plan can be given to this kind of client ("personalizado" fits both). */
+    public function fits(TenantType $type): bool
+    {
+        if ($this === self::Custom) {
+            return true;
+        }
+
+        return in_array($this, [self::CompanyFree, self::CompanyPro, self::Outsourcing], true) === ($type === TenantType::Company);
+    }
+
+    /** @return list<self> */
+    public static function forType(TenantType $type): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $plan) => $plan->fits($type)));
     }
 
     /** Plan suggested by the kind of client and, for a municipality, its population. */
     public static function suggest(TenantType $type, ?PublicBodySubtype $subtype, ?int $population): self
     {
         if ($type === TenantType::Company) {
-            return self::Company;
+            return self::CompanyFree;
         }
 
         if ($subtype === PublicBodySubtype::CityCouncil) {

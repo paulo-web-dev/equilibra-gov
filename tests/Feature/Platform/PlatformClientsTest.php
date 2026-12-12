@@ -106,7 +106,7 @@ it('registers a private company (Empresário module) without public-body fields'
         ->assertRedirect();
 
     $company = Tenant::query()->where('cnpj', '11222333000181')->sole();
-    expect($company->type)->toBe(TenantType::Company)->and($company->subtype)->toBeNull()->and($company->plan)->toBe(SubscriptionPlan::Company);
+    expect($company->type)->toBe(TenantType::Company)->and($company->subtype)->toBeNull()->and($company->plan)->toBe(SubscriptionPlan::CompanyFree);
 
     $this->post('/admin/clientes', clientPayload(['type' => 'empresa', 'cnpj' => '59.854.927/0001-31']))->assertSessionHasErrors(['subtype', 'sphere']);
 });
