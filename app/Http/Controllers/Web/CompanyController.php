@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Tenant;
 use App\Services\Company\CompanyProfile;
+use App\Services\Contracts\StaleAnalyses;
 use App\Services\Platform\PlanUsage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,7 +23,7 @@ use Illuminate\View\View;
  */
 class CompanyController extends Controller
 {
-    public function show(Request $request, PlanUsage $usage, CompanyProfile $profile): View
+    public function show(Request $request, PlanUsage $usage, CompanyProfile $profile, StaleAnalyses $stale): View
     {
         $tenant = $this->tenant($request);
         Gate::authorize('view', $tenant);
@@ -32,6 +33,7 @@ class CompanyController extends Controller
             'usage' => $usage->for($tenant),
             'suggestion' => $profile->suggestion($tenant),
             'regimes' => TaxRegime::cases(),
+            'stale' => $stale->list(),
             'history' => AuditLog::query()->with(['user', 'impersonator'])->latest('id')->limit(30)->get(),
         ]);
     }
@@ -44,7 +46,24 @@ class CompanyController extends Controller
 
         $profile->updateRegime($tenant, TaxRegime::tryFrom((string) ($data['tax_regime'] ?? '')), $request->user());
 
-        return redirect()->route('company.show')->with('status', 'Regime tributário salvo. Refaça a análise dos contratos já analisados para usar o novo regime.');
+        return redirect()->route('company.show')->with('status', 'Regime tributário salvo.');
+    }
+
+    /** "Refazer análise" of every contract whose analysis predates a change of regime or revenue. */
+    public function reanalyze(Request $request, StaleAnalyses $stale): RedirectResponse
+    {
+        Gate::authorize('updateProfile', $this->tenant($request));
+        ['done' => $done, 'refused' => $refused] = $stale->rerun($request->user());
+
+        $redirect = redirect()->route('company.show');
+
+        if ($done !== []) {
+            $redirect->with('status', count($done) === 1
+                ? "Análise refeita: contrato {$done[0]}."
+                : 'Análises refeitas: contratos '.implode(', ', $done).'.');
+        }
+
+        return $refused === [] ? $redirect : $redirect->with('refused', $refused);
     }
 
     public function refresh(Request $request, CompanyProfile $profile): RedirectResponse

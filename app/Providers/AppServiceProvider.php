@@ -74,10 +74,14 @@ class AppServiceProvider extends ServiceProvider
         ));
 
         $this->app->bind(ClaimDeadlines::class, fn ($app) => new ClaimDeadlines(
-            $app['config']['equilibra.report.reform_start'],
-            (int) $app['config']['equilibra.report.decision_days'],
-            $app['config']['equilibra.report.labor_amendment_deadline'],
-            $app['config']['equilibra.report.labor_amendment_source'],
+            reformStart: $app['config']['equilibra.report.reform_start'],
+            decisionDays: (int) $app['config']['equilibra.claims.decision_days'],
+            laborAmendmentDeadline: $app['config']['equilibra.report.labor_amendment_deadline'],
+            laborAmendmentSource: $app['config']['equilibra.report.labor_amendment_source'],
+            decisionSource: $app['config']['equilibra.claims.decision_source'],
+            appealWorkingDays: (int) $app['config']['equilibra.claims.appeal_working_days'],
+            appealSource: $app['config']['equilibra.claims.appeal_source'],
+            estimateLabel: $app['config']['equilibra.claims.estimate_label'],
         ));
 
         $this->app->bind(ContractReportBuilder::class, fn ($app) => new ContractReportBuilder(

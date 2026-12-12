@@ -33,8 +33,11 @@ final class ContractCompanyData
         $employees = ($data['employee_count'] ?? '') === '' || ($data['employee_count'] ?? null) === null ? null : (int) $data['employee_count'];
         $cumulative = $data['real_profit_cumulative_revenue'] ?? null;
 
-        $contract->contracting_party_name = blank($data['contracting_party_name'] ?? null) ? null : trim((string) $data['contracting_party_name']);
-        $contract->contracting_party_cnpj = $cnpj === '' ? null : $cnpj;
+        // In a draft the contracting party comes from the extraction and is set in the review.
+        if (! $contract->isDraft()) {
+            $contract->contracting_party_name = blank($data['contracting_party_name'] ?? null) ? null : trim((string) $data['contracting_party_name']);
+            $contract->contracting_party_cnpj = $cnpj === '' ? null : $cnpj;
+        }
         $contract->employee_count = $employees;
         $contract->real_profit_cumulative_revenue = $cumulative === null || $cumulative === '' ? null : filter_var($cumulative, FILTER_VALIDATE_BOOLEAN);
 

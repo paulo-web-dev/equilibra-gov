@@ -13,7 +13,7 @@
                 <div class="field">
                     <label for="contracting_party_name">Órgão contratante</label>
                     <input id="contracting_party_name" name="contracting_party_name" value="{{ old('contracting_party_name', $contract->contracting_party_name) }}" placeholder="Ex.: Prefeitura Municipal de …">
-                    <p class="muted m-0 mt-1 text-xs">Destinatário do pedido ou da manifestação.</p>
+                    <p class="muted m-0 mt-1 text-xs">Lido do documento na extração e conferido; corrija aqui se precisar. É o destinatário do pedido ou da manifestação.</p>
                 </div>
                 <div class="field">
                     <label for="contracting_party_cnpj">CNPJ do órgão</label>

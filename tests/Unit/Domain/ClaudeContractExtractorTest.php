@@ -111,7 +111,7 @@ it('returns every catalog field, found or not, with evidence and usage', functio
         ['field' => 'balance_value', 'found' => false, 'value' => '', 'confidence' => 'baixa', 'excerpt' => '', 'page' => 0, 'reason' => 'O contrato não informa saldo.'],
     ])], $history)->extract(new ExtractionRequest(PDF, DocumentType::Contract));
 
-    expect($result->values)->toHaveCount(35)
+    expect($result->values)->toHaveCount(37)
         ->and(array_keys($result->values))->toBe(FieldCatalog::keys())
         ->and($result->get('number')->value)->toBe('015/2024')
         ->and($result->get('number')->confidence)->toBe(Confidence::High)
@@ -341,4 +341,28 @@ describe('Message Batches API', function () {
         'errored' => [['type' => 'errored', 'error' => ['type' => 'error', 'error' => ['type' => 'invalid_request_error', 'message' => 'PDF inválido']]], 'devolveu erro para o documento: PDF inválido'],
         'expired' => [['type' => 'expired'], 'expirou'],
     ]);
+});
+
+it('extracts the contracting public body and its CNPJ, normalized, apart from the contractor', function () {
+    $history = [];
+    $result = extractorWith([apiAnswer([
+        item('contractor_cnpj', '11.222.333/0001-81', 'alta', 'CONTRATADA: Limpa Bem, CNPJ 11.222.333/0001-81', 1),
+        item('contracting_party_name', 'Prefeitura Municipal de Exemplo', 'alta', 'CONTRATANTE: PREFEITURA MUNICIPAL DE EXEMPLO', 1),
+        item('contracting_party_cnpj', '46.464.646/0001-20', 'alta', 'inscrita no CNPJ sob o nº 46.464.646/0001-20', 1),
+    ])], $history)->extract(new ExtractionRequest(PDF, DocumentType::Contract));
+
+    expect($result->get('contracting_party_name')->value)->toBe('Prefeitura Municipal de Exemplo')
+        ->and($result->get('contracting_party_cnpj')->value)->toBe('46464646000120')
+        ->and($result->get('contractor_cnpj')->value)->toBe('11222333000181')
+        ->and(ClaudeContractExtractor::systemPrompt())->toContain('contracting_party_cnpj')->toContain('não o da contratada');
+});
+
+it('leaves an invalid contracting CNPJ empty, keeping what the document says', function () {
+    $history = [];
+    $result = extractorWith([apiAnswer([
+        item('contracting_party_cnpj', '46.464.646/0001-99', 'alta', 'CNPJ 46.464.646/0001-99', 1),
+    ])], $history)->extract(new ExtractionRequest(PDF, DocumentType::Contract));
+
+    expect($result->get('contracting_party_cnpj')->value)->toBeNull()
+        ->and($result->get('contracting_party_cnpj')->rawValue)->toBe('46.464.646/0001-99');
 });

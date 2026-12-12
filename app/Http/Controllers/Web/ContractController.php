@@ -25,7 +25,7 @@ class ContractController extends Controller
     }
 
     /** Reviewed contract: the report of its latest analysis. A draft goes to the review. */
-    public function show(Contract $contract, ContractReportBuilder $builder): View|RedirectResponse
+    public function show(Contract $contract, ContractReportBuilder $builder, ContractAnalyzer $analyzer): View|RedirectResponse
     {
         if ($contract->isDraft()) {
             return redirect()->route('contracts.review', $contract);
@@ -34,7 +34,7 @@ class ContractController extends Controller
         $contract->load(['supplier', 'documents']);
         $report = $contract->analyses()->exists() ? $builder->build($contract) : null;
 
-        return view('web.contracts.show', ['contract' => $contract, 'report' => $report]);
+        return view('web.contracts.show', ['contract' => $contract, 'report' => $report, 'stale' => $analyzer->staleness($contract)]);
     }
 
     /** The full report as HTML (shown in the page) or PDF (?format=pdf). */
@@ -90,8 +90,9 @@ class ContractController extends Controller
             return back()->withErrors($e->errors() ?: ['company_data' => $e->getMessage()], 'companyData')->withInput();
         }
 
+        // When the change moves the engine's inputs, the page shows "Refazer análise" in evidence.
         return redirect()->route('contracts.show', $contract)->with('status', $changed
-            ? 'Dados salvos. Eles mudam o cálculo: use "Refazer análise" para atualizar o resultado.'
+            ? 'Dados salvos. Eles mudam o cálculo: refaça a análise para atualizar o resultado.'
             : 'Dados salvos.');
     }
 }

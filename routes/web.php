@@ -93,6 +93,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::get('/minha-empresa', [CompanyController::class, 'show'])->name('company.show');
         Route::put('/minha-empresa/regime', [CompanyController::class, 'regime'])->name('company.regime');
         Route::post('/minha-empresa/receita', [CompanyController::class, 'refresh'])->name('company.refresh');
+        Route::post('/minha-empresa/refazer-analises', [CompanyController::class, 'reanalyze'])->name('company.reanalyze');
     });
 });
 

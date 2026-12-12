@@ -6,9 +6,11 @@ use App\Enums\SubscriptionPlan;
 use App\Enums\TaxRegime;
 use App\Models\AuditLog;
 use App\Models\Contract;
+use App\Models\ContractDocument;
 use App\Models\Supplier;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Company\CompanyProfile;
 use App\Tenancy\TenantContext;
 use Database\Seeders\TaxParameterSeeder;
 use Illuminate\Http\UploadedFile;
@@ -152,4 +154,80 @@ it('changes the menu and the guide by type of client', function () {
         ->assertDontSee('na sua empresa')
         ->assertSee('Meu órgão')
         ->assertDontSee('Pleitos e prazos');
+});
+
+it('shows "Refazer análise" in evidence when the regime changes, and redoes every outdated analysis', function () {
+    $this->company->forceFill(['tax_regime' => TaxRegime::PresumedProfit])->save();
+    $own = app(CompanyProfile::class)->syncSupplier($this->company);
+    $contract = businessContract($this->company, 'EMP-REG/2024', TaxRegime::PresumedProfit, [
+        'supplier_id' => $own->id, 'materials_share' => '10.0000', 'labor_share' => '75.0000',
+    ]);
+    signIn($this->manager);
+
+    $this->get('/minha-empresa')->assertOk()->assertDontSee('data-testid="analises-desatualizadas"', false);
+    $this->get("/contratos/{$contract->id}")->assertDontSee('A análise está desatualizada');
+
+    $this->put('/minha-empresa/regime', ['tax_regime' => 'lucro_real'])->assertRedirect('/minha-empresa');
+
+    $this->get('/minha-empresa')->assertOk()
+        ->assertSee('1 contrato com análise desatualizada')
+        ->assertSee('Regime tributário da contratada Lucro presumido → Lucro real')
+        ->assertSee('data-testid="refazer-analises"', false);
+    $this->get("/contratos/{$contract->id}")->assertOk()
+        ->assertSee('A análise está desatualizada')
+        ->assertSee('data-testid="refazer-analise-destaque"', false);
+
+    $this->post('/minha-empresa/refazer-analises')->assertRedirect('/minha-empresa')->assertSessionHas('status', 'Análise refeita: contrato EMP-REG/2024.');
+
+    expect($contract->analyses()->distinct()->count('run_uuid'))->toBe(2)
+        ->and($contract->analyses()->latest('id')->first()->inputs['tax_regime'])->toBe('lucro_real');
+    $this->get('/minha-empresa')->assertDontSee('data-testid="analises-desatualizadas"', false);
+    $this->get("/contratos/{$contract->id}")->assertDontSee('A análise está desatualizada');
+
+    // Only the manager redoes from "Minha empresa".
+    signIn($this->analyst);
+    $this->post('/minha-empresa/refazer-analises')->assertForbidden();
+});
+
+it('shows "Refazer análise" in evidence on the contract when the cumulative revenue or the employees change', function () {
+    $contract = businessReductionContract($this->company);
+    signIn($this->analyst);
+
+    $this->put("/contratos/{$contract->id}/dados-da-empresa", [
+        'contracting_party_name' => 'Câmara Municipal de Lago Claro', 'employee_count' => '0', 'real_profit_cumulative_revenue' => '1',
+    ])->assertRedirect("/contratos/{$contract->id}");
+
+    $this->get("/contratos/{$contract->id}")->assertOk()
+        ->assertSee('A análise está desatualizada')
+        ->assertSee('PIS/Cofins das receitas do contrato')
+        ->assertSee('cumulativo (art. 10 da Lei 10.833/2003)')
+        ->assertSee('Empregado na execução')
+        ->assertSee('data-testid="refazer-analise-destaque"', false);
+
+    $this->post("/contratos/{$contract->id}/analises")->assertRedirect();
+    $this->get("/contratos/{$contract->id}")->assertDontSee('A análise está desatualizada')->assertSee('Você tem direito a pedir aumento');
+
+    // A reader sees the warning without the button.
+    $contract->forceFill(['real_profit_cumulative_revenue' => false])->save();
+    signIn(User::factory()->reader()->for($this->company)->create());
+    $this->get("/contratos/{$contract->id}")->assertSee('A análise está desatualizada')->assertDontSee('data-testid="refazer-analise-destaque"', false);
+});
+
+it('brings the contracting party from the extraction to the contract of a company, without typing', function () {
+    Storage::fake('local');
+    BrasilApiFake::answer(BrasilApiFake::company());
+    app()->instance(ContractExtractor::class, FakeContractExtractor::with());
+    Sanctum::actingAs($this->manager);
+
+    $documentId = $this->postJson('/api/contract-documents', ['file' => FakeContractExtractor::upload('contrato'), 'type' => 'contrato'])
+        ->assertAccepted()->json('data.id');
+    $id = app(TenantContext::class)->runAs($this->company, fn () => ContractDocument::query()->findOrFail($documentId)->contract_id);
+    platformConfirmFields(Contract::withoutGlobalScopes()->findOrFail($id), $this->manager);
+    $this->postJson("/api/contracts/{$id}/review")->assertOk();
+
+    $this->getJson("/api/contracts/{$id}")->assertOk()
+        ->assertJsonPath('data.contracting_party_name', 'Prefeitura Municipal de Exemplo')
+        ->assertJsonPath('data.contracting_party_cnpj', '46464646000120');
+    signIn($this->manager);
+    $this->get("/contratos/{$id}")->assertSee('Prefeitura Municipal de Exemplo')->assertSee('46.464.646/0001-20');
 });

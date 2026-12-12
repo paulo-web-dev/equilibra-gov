@@ -18,6 +18,31 @@
     </div>
 </div>
 
+@if ($stale->isNotEmpty())
+    <section class="mb-6 rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 shadow-card" role="status" data-testid="analises-desatualizadas">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div class="flex gap-3">
+                <x-icon name="triangle-alert" class="mt-0.5 h-6 w-6 shrink-0 text-amber-800" />
+                <div>
+                    <p class="m-0 font-display text-base font-bold text-slate-900">{{ $stale->count() === 1 ? '1 contrato com análise desatualizada' : $stale->count().' contratos com análise desatualizada' }}</p>
+                    <p class="m-0 text-sm text-slate-800">O regime ou o PIS/Cofins das receitas mudou depois da última análise. O veredito e os valores desses contratos ainda usam os dados antigos.</p>
+                    <ul class="m-0 mt-1 list-disc pl-5 text-sm text-slate-800">
+                        @foreach ($stale as $row)
+                            <li><a href="{{ route('contracts.show', $row['contract']) }}">{{ $row['contract']->number }}</a>: {{ collect($row['changes'])->map(fn ($c) => $c['label'].' '.$c['from'].' → '.$c['to'])->implode('; ') }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            </div>
+            @if ($canEdit)
+                <form method="POST" action="{{ route('company.reanalyze') }}" class="shrink-0">
+                    @csrf
+                    <button class="btn" type="submit" data-testid="refazer-analises"><x-icon name="refresh-cw" /> {{ $stale->count() === 1 ? 'Refazer análise' : 'Refazer as '.$stale->count().' análises' }}</button>
+                </form>
+            @endif
+        </div>
+    </section>
+@endif
+
 <div class="grid gap-6 lg:grid-cols-2">
     <section class="card" aria-labelledby="regime-titulo">
         <h2 id="regime-titulo" class="card-title"><x-icon name="landmark" class="h-5 w-5 text-brand-700" /> Regime tributário</h2>
@@ -41,7 +66,7 @@
                 <button class="btn" type="submit"><x-icon name="check" /> Salvar regime</button>
             </form>
         @endif
-        <p class="muted mt-3 text-xs">O regime informado vale para os contratos executados pelo CNPJ da empresa. Depois de mudar, use "Refazer análise" em cada contrato.</p>
+        <p class="muted mt-3 text-xs">O regime informado vale para os contratos executados pelo CNPJ da empresa. Contratos já analisados aparecem no topo da página com o botão "Refazer análise".</p>
     </section>
 
     <section class="card" aria-labelledby="receita-titulo">

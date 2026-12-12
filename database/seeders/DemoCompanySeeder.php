@@ -35,10 +35,10 @@ use InvalidArgumentException;
  *    (art. 376); the request is seeded as filed, with date and number;
  *  - DEMO-EMP-02: non-cumulative, 10% materials, 75% labor (the reference
  *    cleaning case) → the public body can reduce ex officio (art. 375);
- *  - DEMO-EMP-03: executed by an MEI CNPJ kept in the account → no effect
- *    (fixed DAS-MEI). Demonstration only: an MEI holder cannot be a partner of
- *    another company (LC 123/2006, art. 18-A, § 4º), so in real life this
- *    contract would be in another account.
+ *  - DEMO-EMP-03: executed by another fictitious company of the group, in the
+ *    Simples Nacional and without employees (the partners do the work) →
+ *    missing data: the share of PIS/Cofins and ISS inside the DAS is needed;
+ *    the workweek does not apply without an employee.
  *
  * No external call: the Receita data is a fixed snapshot in the BrasilAPI
  * format. Password of every user: "password".
@@ -47,7 +47,10 @@ class DemoCompanySeeder extends Seeder
 {
     public const COMPANY_BASE = '888888880001';
 
-    public const MEI_BASE = '999999990001';
+    public const SIMPLES_BASE = '919191910001';
+
+    /** Executor of the earlier demo (MEI), removed: an MEI holder cannot be a partner of another company. */
+    private const FORMER_MEI_BASE = '999999990001';
 
     public const MANAGER_EMAIL = 'gestor@brilho.demo.test';
 
@@ -90,9 +93,10 @@ class DemoCompanySeeder extends Seeder
 
     private function contracts(Supplier $own, User $manager): void
     {
-        $mei = Supplier::updateOrCreate(['cnpj' => self::cnpj(self::MEI_BASE)], [
-            'legal_name' => 'Brilho Express MEI (demonstração)',
-            'tax_regime' => TaxRegime::Mei,
+        $simples = Supplier::updateOrCreate(['cnpj' => self::cnpj(self::SIMPLES_BASE)], [
+            'legal_name' => 'Verde Vivo Conservação de Áreas Ltda. (demonstração)',
+            'tax_regime' => TaxRegime::SimplesNacional,
+            'opts_regular_ibs_cbs' => false,
             'city' => 'Exemplo',
             'state' => BrazilianState::SP,
         ]);
@@ -149,9 +153,10 @@ class DemoCompanySeeder extends Seeder
             'real_profit_cumulative_revenue' => false,
         ]);
 
-        // No effect: executed by the MEI CNPJ (fixed DAS-MEI).
-        $this->contract('DEMO-EMP-03/2025', $mei, [...$common,
-            'object' => 'CONTRATO FICTÍCIO DE DEMONSTRAÇÃO — limpeza da sede do serviço autônomo de água, 1 posto',
+        // Simples Nacional without employees: the partners keep the green areas themselves.
+        $this->contract('DEMO-EMP-03/2025', $simples, [...$common,
+            'category' => ContractCategory::Service,
+            'object' => 'CONTRATO FICTÍCIO DE DEMONSTRAÇÃO — conservação das áreas verdes da sede do serviço autônomo de água, executada pelos sócios da contratada, sem empregados',
             'contracting_party_name' => 'Serviço Autônomo de Água de Monte Alto do Sul (demonstração)',
             'contracting_party_cnpj' => self::cnpj('333333330001'),
             'city' => 'Monte Alto do Sul',
@@ -161,12 +166,15 @@ class DemoCompanySeeder extends Seeder
             'starts_on' => '2025-01-02',
             'ends_on' => '2027-06-30',
             'proposal_date' => '2024-11-30',
-            'iss_rate' => null,
-            'materials_share' => null,
-            'labor_share' => '85.0000',
-            'employee_count' => 1,
-            'has_employee' => true,
+            'iss_rate' => '2.0000',
+            'materials_share' => '20.0000',
+            'labor_share' => '70.0000',
+            'employee_count' => 0,
+            'has_employee' => false,
         ]);
+
+        // The MEI executor of the earlier demo goes away once no contract points to it.
+        Supplier::query()->where('cnpj', self::cnpj(self::FORMER_MEI_BASE))->whereDoesntHave('contracts')->delete();
 
         $this->filedRequest($increase, $manager);
     }

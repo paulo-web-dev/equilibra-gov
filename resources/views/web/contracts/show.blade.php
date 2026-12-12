@@ -21,6 +21,8 @@
     </div>
 </div>
 
+@include('web.contracts.partials.stale-analysis')
+
 @if ($company)
     @include('web.contracts.partials.company-data')
 @endif

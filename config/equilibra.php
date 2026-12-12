@@ -129,6 +129,24 @@ return [
         'labor_amendment_source_verified_on' => '2026-12-11',
     ],
 
+    /*
+    | Business module: deadlines of the company's filings (request and reply).
+    | Estimates for the follow-up: the contract, a regulation of the public
+    | body or a suspension (request for more documents) may change them.
+    | Shown with the label below and the source; the documents cite the source.
+    */
+    'claims' => [
+        'estimate_label' => 'estimado, confira no contrato e na lei',
+        // Decision on the request, counted from the filing (prorrogável uma vez; suspended while
+        // the company does not answer a request for complementation).
+        'decision_days' => (int) env('EQUILIBRA_CLAIM_DECISION_DAYS', 90),
+        'decision_source' => 'LC 214/2025, art. 376, § 1º',
+        // Appeal or request for reconsideration of a denial, counted from the notice; estimated
+        // from the decision date, weekends skipped (holidays are not known).
+        'appeal_working_days' => (int) env('EQUILIBRA_CLAIM_APPEAL_WORKING_DAYS', 3),
+        'appeal_source' => 'Lei 14.133/2021, art. 165',
+    ],
+
     // Years and scenarios the engine runs when a contract is reviewed (only those with parameters).
     'analysis' => [
         'first_year' => 2027,

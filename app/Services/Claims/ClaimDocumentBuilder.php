@@ -160,7 +160,7 @@ final class ClaimDocumentBuilder
 
         $blocks[] = ['type' => 'heading', 'text' => '2. Do direito'];
         $blocks[] = ['type' => 'paragraph', 'text' => 'A Lei Complementar nº 214/2025 disciplina, nos arts. 373 a 377, os contratos administrativos firmados antes da reforma. O art. 374 assegura o reequilíbrio econômico-financeiro quando a mudança da carga tributária efetiva alterar o equilíbrio original, com o repasse integral do IBS e da CBS ao contratante (§ 1º), ainda que a matriz de riscos atribua o risco tributário à contratada (§ 2º).'];
-        $blocks[] = ['type' => 'paragraph', 'text' => 'Quando o reequilíbrio aumenta o preço, ele depende de pedido da contratada, apresentado durante a vigência do contrato e antes de eventual prorrogação (art. 376, II), instruído com o cálculo (art. 376, IV), em procedimento específico e prioritário. A Administração decide em até 90 dias do protocolo, prazo prorrogável uma vez e suspenso enquanto a contratada não atende a pedido de complementação (art. 376, § 1º), preferindo a alteração da remuneração (art. 376, § 2º); enquanto o pedido é analisado, pode conceder ajuste provisório (art. 376, §§ 4º e 5º).'];
+        $blocks[] = ['type' => 'paragraph', 'text' => 'Quando o reequilíbrio aumenta o preço, ele depende de pedido da contratada, apresentado durante a vigência do contrato e antes de eventual prorrogação (art. 376, II), instruído com o cálculo (art. 376, IV), em procedimento específico e prioritário. A Administração decide em até '.self::decisionDays().' dias do protocolo, prazo prorrogável uma vez e suspenso enquanto a contratada não atende a pedido de complementação ('.self::decisionSource().'), preferindo a alteração da remuneração (art. 376, § 2º); enquanto o pedido é analisado, pode conceder ajuste provisório (art. 376, §§ 4º e 5º).'];
 
         if ($labor) {
             $blocks[] = ['type' => 'paragraph', 'text' => sprintf(
@@ -219,7 +219,7 @@ final class ClaimDocumentBuilder
             $requests[] = sprintf('a repactuação do contrato em razão da nova jornada de trabalho (EC 141/2026), por termo aditivo até %s (Lei nº 14.133/2021, art. 135);', ReportFormat::date($workweek['amendment_deadline']));
         }
 
-        $requests[] = 'a decisão no prazo de 90 dias do protocolo (LC 214/2025, art. 376, § 1º).';
+        $requests[] = 'a decisão no prazo de '.self::decisionDays().' dias do protocolo ('.self::decisionSource().').';
 
         $blocks[] = ['type' => 'heading', 'text' => '4. Do pedido'];
         $blocks[] = ['type' => 'paragraph', 'text' => 'Diante do exposto, requer:'];
@@ -562,5 +562,16 @@ final class ClaimDocumentBuilder
     private static function numbered(array $items): array
     {
         return array_map(fn (string $text, int $i) => ($i + 1).'. '.$text, $items, array_keys($items));
+    }
+
+    /** Days for the decision on the request (config: equilibra.claims). */
+    private static function decisionDays(): int
+    {
+        return (int) config('equilibra.claims.decision_days');
+    }
+
+    private static function decisionSource(): string
+    {
+        return (string) config('equilibra.claims.decision_source');
     }
 }

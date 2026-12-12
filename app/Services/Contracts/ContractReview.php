@@ -33,6 +33,7 @@ final class ContractReview
     /** Field key => contract column, for fields stored on the contract itself. */
     private const CONTRACT_COLUMNS = [
         'number' => 'number', 'object' => 'object', 'category' => 'category',
+        'contracting_party_name' => 'contracting_party_name', 'contracting_party_cnpj' => 'contracting_party_cnpj',
         'total_value' => 'total_value', 'monthly_value' => 'monthly_value', 'balance_value' => 'balance_value', 'balance_reference_date' => 'balance_reference_date',
         'signed_on' => 'signed_on', 'starts_on' => 'starts_on', 'ends_on' => 'ends_on',
         'proposal_date' => 'proposal_date', 'city' => 'city', 'state' => 'state', 'ibge_city_code' => 'ibge_city_code',

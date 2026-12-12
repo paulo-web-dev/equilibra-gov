@@ -8,7 +8,7 @@
         $days === 0 => 'vence hoje',
         default => 'venceu há '.abs($days).' '.(abs($days) === 1 ? 'dia' : 'dias'),
     };
-    $natures = ['legal' => 'prazo legal', 'orgao' => 'prazo do órgão', 'contrato' => 'do contrato', 'estimado' => 'estimado', 'sem_data' => 'sem data'];
+    $natures = ['legal' => 'prazo legal', 'orgao' => 'prazo do órgão', 'contrato' => 'do contrato', 'estimado' => config('equilibra.claims.estimate_label'), 'sem_data' => 'sem data'];
 @endphp
 <li class="deadline-{{ $d['level'] }} flex items-start gap-3 rounded-xl border px-3 py-2" data-deadline="{{ $d['key'] }}" data-level="{{ $d['level'] }}">
     <x-icon name="{{ in_array($d['level'], ['vencido', 'urgente'], true) ? 'alarm-clock' : 'calendar-clock' }}" class="mt-0.5 h-5 w-5 shrink-0 text-slate-700" />

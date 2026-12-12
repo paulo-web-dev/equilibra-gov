@@ -204,6 +204,53 @@ final class ContractAnalyzer
         );
     }
 
+    /**
+     * What changed since the latest analysis among the data the client edits
+     * after the review (regime of the contractor, PIS/Cofins regime of the
+     * revenue, employee in the execution): the analysis is outdated and the
+     * screen offers "Refazer análise". Empty = up to date, or never analyzed.
+     *
+     * @return list<array{field: string, label: string, from: string, to: string}>
+     */
+    public function staleness(Contract $contract): array
+    {
+        if ($contract->isDraft()) {
+            return [];
+        }
+
+        $inputs = $contract->analyses()->latest('id')->value('inputs');
+
+        if ($inputs === null) {
+            return [];
+        }
+
+        $inputs = is_array($inputs) ? $inputs : (json_decode($inputs, true) ?: []);
+        $contract->loadMissing('supplier');
+        $regime = fn (?string $value) => $value === null ? 'não informado' : (TaxRegime::tryFrom($value)?->label() ?? $value);
+        $cumulative = fn (bool $value) => $value ? 'cumulativo (art. 10 da Lei 10.833/2003)' : 'regime do lucro real (não cumulativo)';
+        $employee = fn (?bool $value) => match ($value) {
+            true => 'sim', false => 'não', default => 'não informado'
+        };
+
+        $changes = [];
+        $now = $contract->supplier?->tax_regime?->value;
+        if (($inputs['tax_regime'] ?? null) !== $now) {
+            $changes[] = ['field' => 'tax_regime', 'label' => 'Regime tributário da contratada', 'from' => $regime($inputs['tax_regime'] ?? null), 'to' => $regime($now)];
+        }
+
+        // Analyses older than the field had no cumulative revenue (false).
+        $was = (bool) ($inputs['real_profit_cumulative_revenue'] ?? false);
+        if ($was !== $this->cumulativeRevenue($contract)) {
+            $changes[] = ['field' => 'real_profit_cumulative_revenue', 'label' => 'PIS/Cofins das receitas do contrato', 'from' => $cumulative($was), 'to' => $cumulative(! $was)];
+        }
+
+        if (array_key_exists('has_employee', $inputs) && $inputs['has_employee'] !== $contract->has_employee) {
+            $changes[] = ['field' => 'has_employee', 'label' => 'Empregado na execução', 'from' => $employee($inputs['has_employee']), 'to' => $employee($contract->has_employee)];
+        }
+
+        return $changes;
+    }
+
     /** Lucro real with the contract's revenue in the cumulative PIS/Cofins regime (art. 10 da Lei 10.833/2003). */
     private function cumulativeRevenue(Contract $contract): bool
     {

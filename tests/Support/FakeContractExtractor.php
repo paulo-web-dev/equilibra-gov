@@ -50,6 +50,8 @@ final class FakeContractExtractor implements ContractExtractor
             'category' => 'servico_dedicacao_exclusiva',
             'contractor_name' => 'Limpa Bem Serviços Ltda.',
             'contractor_cnpj' => '11222333000181',
+            'contracting_party_name' => 'Prefeitura Municipal de Exemplo',
+            'contracting_party_cnpj' => '46464646000120',
             'contractor_tax_regime' => 'lucro_real',
             'total_value' => '1000000.00',
             'monthly_value' => '83333.33',

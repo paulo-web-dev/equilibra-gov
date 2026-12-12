@@ -14,13 +14,15 @@ use DateTimeImmutable;
  * Request (art. 376 da LC 214/2025)
  * - to file: during the contract's term and before any extension (II); for
  *   labor, in time for the amendment of the workweek (EC 141/2026, art. 9º);
- * - filed / under review: decision within 90 days of the protocol (§ 1º),
- *   extendable once and suspended while the company does not answer;
+ * - filed / under review: decision within N days of the protocol (§ 1º; 90 by
+ *   default), extendable once and suspended while the company does not answer;
  * Reply to a reduction (art. 375): the law sets no term — the one in the
  * public body's notice; effects from the start of the CBS.
- * Denied: reconsideration or appeal in 3 working days from the notice
- * (Lei 14.133/2021, art. 165), estimated from the decision date
+ * Denied: reconsideration or appeal in N working days from the notice
+ * (Lei 14.133/2021, art. 165; 3 by default), estimated from the decision date
  * (weekends skipped; holidays are not known here).
+ * The decision and the appeal are estimates (nature "estimado"): days,
+ * sources and the label come from config/equilibra.php (claims).
  */
 final class ClaimDeadlines
 {
@@ -29,6 +31,10 @@ final class ClaimDeadlines
         private readonly int $decisionDays,
         private readonly string $laborAmendmentDeadline,
         private readonly string $laborAmendmentSource,
+        private readonly string $decisionSource = 'LC 214/2025, art. 376, § 1º',
+        private readonly int $appealWorkingDays = 3,
+        private readonly string $appealSource = 'Lei 14.133/2021, art. 165',
+        private readonly string $estimateLabel = 'estimado, confira no contrato e na lei',
     ) {}
 
     /** @return list<Deadline> */
@@ -80,8 +86,8 @@ final class ClaimDeadlines
         return [$this->dated(
             'decision',
             'Decisão do órgão em até '.$this->decisionDays.' dias do protocolo (prorrogável uma vez; suspensa enquanto a empresa não atender a pedido de complementação)',
-            'LC 214/2025, art. 376, § 1º',
-            'legal',
+            $this->decisionSource.' ('.$this->estimateLabel.')',
+            'estimado',
             self::addDays($in->filedOn, $this->decisionDays),
             $in->today,
         )];
@@ -107,11 +113,17 @@ final class ClaimDeadlines
 
     private function reconsideration(DeadlineInput $in): Deadline
     {
-        $rule = 'Lei 14.133/2021, art. 165 (3 dias úteis da intimação; estimado pela data da decisão, sem feriados): confira com o jurídico o cabimento de recurso ou de pedido de reconsideração';
+        $rule = sprintf(
+            '%s: %d %s da intimação, contados da data da decisão, sem feriados (%s); confira com o jurídico o cabimento de recurso ou de pedido de reconsideração',
+            $this->appealSource,
+            $this->appealWorkingDays,
+            $this->appealWorkingDays === 1 ? 'dia útil' : 'dias úteis',
+            $this->estimateLabel,
+        );
 
         return $in->decidedOn === null
             ? new Deadline('reconsideration', 'Recorrer ou pedir reconsideração da decisão', $rule, 'sem_data')
-            : $this->dated('reconsideration', 'Recorrer ou pedir reconsideração da decisão', $rule, 'estimado', self::addWorkingDays($in->decidedOn, 3), $in->today);
+            : $this->dated('reconsideration', 'Recorrer ou pedir reconsideração da decisão', $rule, 'estimado', self::addWorkingDays($in->decidedOn, $this->appealWorkingDays), $in->today);
     }
 
     private function dated(string $key, string $label, string $rule, string $nature, string $due, string $today): Deadline

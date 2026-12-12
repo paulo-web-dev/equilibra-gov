@@ -51,8 +51,22 @@ describe('deadlines of the request (art. 376)', function () {
     it('counts 90 days from the filing for the decision (§ 1º), also under review', function (ClaimStatus $status) {
         $d = deadlinesFor(new DeadlineInput(ClaimKind::Request, $status, '2026-12-12', '2027-08-31', filedOn: '2026-12-01'));
 
-        expect($d['decision']->due)->toBe('2027-03-01')->and($d['decision']->nature)->toBe('legal');
+        expect($d['decision']->due)->toBe('2027-03-01')
+            ->and($d['decision']->nature)->toBe('estimado')
+            ->and($d['decision']->rule)->toBe('LC 214/2025, art. 376, § 1º (estimado, confira no contrato e na lei)');
     })->with([ClaimStatus::Filed, ClaimStatus::UnderReview]);
+
+    it('takes the days, the sources and the label from the configuration', function () {
+        $custom = new ClaimDeadlines('2027-01-01', 60, '2027-10-16', 'EC 141/2026, art. 9º',
+            decisionSource: 'Cláusula 12ª do contrato', appealWorkingDays: 5, appealSource: 'Decreto municipal 1/2026', estimateLabel: 'estimativa');
+
+        $filed = $custom->for(new DeadlineInput(ClaimKind::Request, ClaimStatus::Filed, '2026-12-12', filedOn: '2026-12-01'))[0];
+        expect($filed->due)->toBe('2027-01-30')->and($filed->label)->toContain('60 dias')->and($filed->rule)->toBe('Cláusula 12ª do contrato (estimativa)');
+
+        // Thursday 10/12/2026 + 5 working days = Thursday 17/12/2026.
+        $denied = $custom->for(new DeadlineInput(ClaimKind::Request, ClaimStatus::Denied, '2026-12-12', filedOn: '2026-12-01', decidedOn: '2026-12-10'))[0];
+        expect($denied->due)->toBe('2026-12-17')->and($denied->rule)->toStartWith('Decreto municipal 1/2026: 5 dias úteis')->toContain('(estimativa)');
+    });
 
     it('grades the level by the days left (overdue, urgent ≤ 7, soon ≤ 30, later)', function (string $today, string $level, int $days) {
         $d = deadlinesFor(new DeadlineInput(ClaimKind::Request, ClaimStatus::ToFile, $today, contractEndsOn: '2027-01-31'));
@@ -83,7 +97,8 @@ describe('deadlines of the request (art. 376)', function () {
         // Decided on Thursday 10/12/2026 → Fri 11, Mon 14, Tue 15.
         $d = deadlinesFor(new DeadlineInput(ClaimKind::Request, ClaimStatus::Denied, '2026-12-12', filedOn: '2026-12-01', decidedOn: '2026-12-10'));
 
-        expect($d['reconsideration']->due)->toBe('2026-12-15')->and($d['reconsideration']->nature)->toBe('estimado')->and($d['reconsideration']->level)->toBe(Deadline::URGENT);
+        expect($d['reconsideration']->due)->toBe('2026-12-15')->and($d['reconsideration']->nature)->toBe('estimado')->and($d['reconsideration']->level)->toBe(Deadline::URGENT)
+            ->and($d['reconsideration']->rule)->toStartWith('Lei 14.133/2021, art. 165: 3 dias úteis')->toContain('(estimado, confira no contrato e na lei)');
     });
 });
 
