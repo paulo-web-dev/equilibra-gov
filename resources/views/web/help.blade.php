@@ -8,10 +8,12 @@
         <h1>Como usar o Equilibra.gov</h1>
         <p class="muted">Do PDF do contrato ao relatório com a recomendação, em quatro passos. Os resultados apoiam a decisão do órgão e não substituem a análise jurídica.</p>
     </div>
+    @unless (auth()->user()->isSuperAdmin())
     <div class="actions">
         <a class="btn secondary" href="{{ route('dashboard', ['tour' => 1]) }}"><x-icon name="play" /> Rever o tour guiado</a>
-        <a class="btn" href="{{ route('documents.create') }}"><x-icon name="upload" /> Enviar documentos</a>
+        @can('create', App\Models\ContractDocument::class)<a class="btn" href="{{ route('documents.create') }}"><x-icon name="upload" /> Enviar documentos</a>@endcan
     </div>
+    @endunless
 </div>
 
 {{-- Step by step --}}
@@ -114,6 +116,25 @@
             </div>
         @endforeach
     </div>
+</section>
+
+{{-- Profiles, users and subscription --}}
+<section class="mt-10" aria-labelledby="perfis-titulo" data-testid="ajuda-perfis">
+    <h2 id="perfis-titulo" class="text-xl">Perfis, usuários e assinatura</h2>
+    <div class="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        @foreach (\App\Enums\UserRole::cases() as $role)
+            <div class="card-tight">
+                <p class="m-0 flex items-center gap-2 font-display text-base font-semibold text-slate-900"><x-icon :name="match ($role->value) { 'super_admin' => 'shield-check', 'gestor' => 'user-cog', 'analista' => 'file-search', default => 'eye' }" /> {{ $role->label() }}</p>
+                <p class="m-0 mt-1 text-sm text-slate-700">{{ $role->description() }}</p>
+            </div>
+        @endforeach
+    </div>
+    <ul class="mt-4 list-disc space-y-1 pl-5 text-sm text-slate-700">
+        <li><strong>Convite:</strong> o gestor convida em <em>Usuários</em>; o convidado recebe um e-mail com o link para definir a senha (vale 7 dias; o gestor pode reenviar). Esqueceu a senha? Use "Esqueci a senha" na tela de login.</li>
+        <li><strong>Limites do plano:</strong> número de usuários (ativos e convites pendentes) e de contratos analisados no ano. No limite, o convite ou a análise de um contrato novo ficam bloqueados com o aviso; reanalisar um contrato já contado no ano não consome o limite.</li>
+        <li><strong>Assinatura:</strong> suspensa ou vencida deixa o órgão só com leitura (painel, contratos e relatórios continuam abertos). A situação, o plano e o uso aparecem em <em>Meu órgão</em>.</li>
+        <li><strong>Auditoria:</strong> cadastro, plano, convites, mudanças de perfil, desativações e os acessos do suporte da plataforma ("entrar como", só visualização) ficam registrados com quem, o quê e quando.</li>
+    </ul>
 </section>
 
 {{-- Glossary --}}

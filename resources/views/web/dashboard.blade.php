@@ -29,7 +29,7 @@
         <p class="muted">{{ $portfolio['public_body']['name'] }}@if ($portfolio['public_body']['cnpj']) · CNPJ {{ $portfolio['public_body']['cnpj'] }}@endif</p>
     </div>
     <div class="actions">
-        <a class="btn" href="{{ route('documents.create') }}" id="acao-enviar"><x-icon name="upload" /> Enviar documentos</a>
+        @can('create', App\Models\ContractDocument::class)<a class="btn" href="{{ route('documents.create') }}" id="acao-enviar"><x-icon name="upload" /> Enviar documentos</a>@endcan
         @unless ($empty)<a class="btn secondary" href="{{ route('portfolio.pdf') }}" target="_blank"><x-icon name="file-down" /> Carteira em PDF</a>@endunless
     </div>
 </div>

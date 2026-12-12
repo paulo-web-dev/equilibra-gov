@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\AnalysisResource;
 use App\Models\Contract;
 use App\Services\Contracts\ContractAnalyzer;
+use App\Services\Platform\PlanUsage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -27,8 +28,10 @@ class ContractAnalysisController extends Controller
     }
 
     /** Reruns the engine (e.g. after new tax parameters); earlier runs are kept. */
-    public function store(Request $request, Contract $contract, ContractAnalyzer $analyzer): JsonResponse
+    public function store(Request $request, Contract $contract, ContractAnalyzer $analyzer, PlanUsage $plan): JsonResponse
     {
+        $plan->ensureCanAnalyze($contract);
+
         return AnalysisResource::collection($analyzer->run($contract->load('supplier'), $request->user()))
             ->response()->setStatusCode(Response::HTTP_CREATED);
     }

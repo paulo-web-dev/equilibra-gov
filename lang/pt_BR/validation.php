@@ -7,6 +7,7 @@
 */
 return [
     'accepted' => 'O campo :attribute deve ser aceito.',
+    'after_or_equal' => 'O campo :attribute deve ser uma data igual ou posterior a :date.',
     'array' => 'O campo :attribute deve ser uma lista.',
     'between' => [
         'numeric' => 'O campo :attribute deve estar entre :min e :max.',
@@ -48,6 +49,13 @@ return [
     'unique' => 'O valor informado em :attribute já está em uso.',
 
     'attributes' => [
+        'name' => 'nome',
+        'role' => 'perfil',
+        'token' => 'token',
+        'population' => 'população',
+        'plan' => 'plano',
+        'manager_email' => 'e-mail do gestor',
+        'manager_name' => 'nome do gestor',
         'active_on' => 'vigente em',
         'adjustment_clause' => 'cláusula de reajuste',
         'balance_reference_date' => 'data de referência do saldo',

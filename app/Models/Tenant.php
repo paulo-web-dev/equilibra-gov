@@ -2,8 +2,12 @@
 
 namespace App\Models;
 
+use App\Casts\DateOnly;
 use App\Enums\BrazilianState;
+use App\Enums\GovernmentSphere;
 use App\Enums\PublicBodySubtype;
+use App\Enums\SubscriptionPlan;
+use App\Enums\SubscriptionStatus;
 use App\Enums\TenantType;
 use App\Support\Cnpj;
 use Database\Factories\TenantFactory;
@@ -11,6 +15,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 use InvalidArgumentException;
 
 /**
@@ -26,20 +31,43 @@ use InvalidArgumentException;
  * @property string $city
  * @property string|null $ibge_city_code
  * @property BrazilianState $state
+ * @property GovernmentSphere|null $sphere
+ * @property int|null $population
+ * @property SubscriptionPlan|null $plan
+ * @property int|null $max_users null = no limit
+ * @property int|null $max_analyses_per_year null = no limit
+ * @property Carbon|null $subscription_starts_on
+ * @property Carbon|null $subscription_ends_on
+ * @property SubscriptionStatus $subscription_status as set by the super admin; see subscriptionStatus()
  */
 class Tenant extends Model
 {
     /** @use HasFactory<TenantFactory> */
     use HasFactory;
 
+    /** Known before the first read (strict mode: a tenant made in memory has these columns too). */
+    protected $attributes = [
+        'sphere' => null,
+        'population' => null,
+        'plan' => null,
+        'max_users' => null,
+        'max_analyses_per_year' => null,
+        'subscription_starts_on' => null,
+        'subscription_ends_on' => null,
+        'subscription_status' => 'ativo',
+    ];
+
+    /** Plan, limits and subscription are not here: only the super admin sets them (forceFill). */
     protected $fillable = [
         'type',
         'subtype',
+        'sphere',
         'legal_name',
         'cnpj',
         'city',
         'ibge_city_code',
         'state',
+        'population',
     ];
 
     protected function casts(): array
@@ -48,6 +76,14 @@ class Tenant extends Model
             'type' => TenantType::class,
             'subtype' => PublicBodySubtype::class,
             'state' => BrazilianState::class,
+            'sphere' => GovernmentSphere::class,
+            'population' => 'integer',
+            'plan' => SubscriptionPlan::class,
+            'max_users' => 'integer',
+            'max_analyses_per_year' => 'integer',
+            'subscription_starts_on' => DateOnly::class,
+            'subscription_ends_on' => DateOnly::class,
+            'subscription_status' => SubscriptionStatus::class,
             'first_report_viewed_at' => 'datetime',
         ];
     }
@@ -63,8 +99,13 @@ class Tenant extends Model
                 throw new InvalidArgumentException('Órgão público exige subtipo (prefeitura, câmara, autarquia, fundo, consórcio ou instituto de previdência).');
             }
 
-            if ($tenant->type === TenantType::Company && $tenant->subtype !== null) {
-                throw new InvalidArgumentException('Empresa não possui subtipo de órgão público.');
+            if ($tenant->type === TenantType::Company && ($tenant->subtype !== null || $tenant->sphere !== null)) {
+                throw new InvalidArgumentException('Empresa não possui tipo nem esfera de órgão público.');
+            }
+
+            if ($tenant->subscription_starts_on !== null && $tenant->subscription_ends_on !== null
+                && $tenant->subscription_ends_on->lt($tenant->subscription_starts_on)) {
+                throw new InvalidArgumentException('O fim da assinatura não pode ser anterior ao início.');
             }
         });
     }
@@ -83,6 +124,54 @@ class Tenant extends Model
     public function users(): HasMany
     {
         return $this->hasMany(User::class);
+    }
+
+    /**
+     * @return HasMany<AuditLog, $this>
+     */
+    public function auditLogs(): HasMany
+    {
+        return $this->hasMany(AuditLog::class);
+    }
+
+    /**
+     * Effective situation: suspended stays suspended; an active or trial
+     * subscription past its end date is expired.
+     */
+    public function subscriptionStatus(?Carbon $today = null): SubscriptionStatus
+    {
+        $status = $this->subscription_status ?? SubscriptionStatus::Active;
+        $today ??= Carbon::today();
+
+        if (in_array($status, [SubscriptionStatus::Active, SubscriptionStatus::Trial], true)
+            && $this->subscription_ends_on !== null && $this->subscription_ends_on->lt($today->copy()->startOfDay())) {
+            return SubscriptionStatus::Expired;
+        }
+
+        return $status;
+    }
+
+    /** Suspended or expired: the client only reads. */
+    public function isReadOnly(): bool
+    {
+        return $this->subscriptionStatus()->isReadOnly();
+    }
+
+    public function readOnlyMessage(): ?string
+    {
+        return match ($this->subscriptionStatus()) {
+            SubscriptionStatus::Suspended => 'Assinatura suspensa: o acesso está somente para leitura. Fale com o suporte do Equilibra.gov.',
+            SubscriptionStatus::Expired => 'Assinatura vencida'.($this->subscription_ends_on ? ' em '.$this->subscription_ends_on->format('d/m/Y') : '').': o acesso está somente para leitura. Fale com o suporte do Equilibra.gov para renovar.',
+            default => null,
+        };
+    }
+
+    /** "Prefeitura · Municipal" / "Empresa". */
+    public function kindLabel(): string
+    {
+        return $this->isPublicBody()
+            ? collect([$this->subtype?->label(), $this->sphere?->label()])->filter()->implode(' · ')
+            : $this->type->label();
     }
 
     public function isPublicBody(): bool

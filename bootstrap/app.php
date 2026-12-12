@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Middleware\EnsureAdmin;
+use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\SetCurrentTenant;
 use App\Support\UploadLimits;
 use Illuminate\Auth\AuthenticationException;
@@ -23,11 +23,11 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Web interface: guests go to the login page, signed-in users skip it.
         $middleware->redirectGuestsTo(fn () => route('login'));
-        $middleware->redirectUsersTo(fn () => route('dashboard'));
+        $middleware->redirectUsersTo(fn (Request $request) => $request->user()?->isSuperAdmin() ? route('admin.dashboard') : route('dashboard'));
 
         $middleware->alias([
             'tenant' => SetCurrentTenant::class,
-            'admin' => EnsureAdmin::class,
+            'super_admin' => EnsureSuperAdmin::class,
         ]);
 
         // The tenant must be known before route-model binding runs, otherwise

@@ -6,9 +6,12 @@ use App\Models\Supplier;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Contracts\ContractAnalyzer;
+use App\Services\Contracts\ContractReview;
+use App\Services\Contracts\DocumentIntake;
 use App\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\FakeContractExtractor;
 use Tests\TestCase;
 
 /*
@@ -98,5 +101,27 @@ function webAnalyzedContract(Tenant $tenant, string $number = '015/2024'): Contr
         app(ContractAnalyzer::class)->run($contract);
 
         return $contract;
+    });
+}
+
+/* Administration in two levels, shared by tests/Feature/Platform. */
+
+/** A draft of the tenant, extracted from an upload by the fake extractor (queue is synchronous). */
+function platformDraft(Tenant $tenant, User $uploader, string $marker = 'rascunho'): Contract
+{
+    return app(TenantContext::class)->runAs($tenant, function () use ($uploader, $marker) {
+        $document = app(DocumentIntake::class)->receive(FakeContractExtractor::upload($marker, "{$marker}.pdf"), null, $uploader);
+
+        return $document->refresh()->contract;
+    });
+}
+
+/** Confirms every field of a draft (so it can be marked as reviewed). */
+function platformConfirmFields(Contract $contract, User $user): void
+{
+    app(TenantContext::class)->runAs($contract->tenant_id, function () use ($contract, $user) {
+        foreach ($contract->extractedFields()->whereNull('reviewed_at')->get() as $field) {
+            app(ContractReview::class)->reviewField($field->setRelation('contract', $contract), $user, false);
+        }
     });
 }

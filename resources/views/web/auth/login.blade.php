@@ -59,6 +59,9 @@
             <div class="card p-7 sm:p-8">
                 <h2 class="m-0 text-2xl">Entrar</h2>
                 <p class="muted mt-1">Acesse a carteira de contratos do seu órgão.</p>
+                @if (session('status'))
+                    <div class="alert ok mt-4" role="status"><x-icon name="circle-check" /><div>{{ session('status') }}</div></div>
+                @endif
 
                 <form method="POST" action="{{ route('login.store') }}" class="mt-6">
                     @csrf
@@ -78,13 +81,16 @@
                         </div>
                         @error('password')<p class="error" id="senha-erro">{{ $message }}</p>@enderror
                     </div>
-                    <div class="field"><label class="check"><input type="checkbox" name="remember" value="1"> Manter conectado</label></div>
+                    <div class="field flex items-center justify-between gap-3">
+                        <label class="check"><input type="checkbox" name="remember" value="1"> Manter conectado</label>
+                        <a href="{{ route('password.request') }}" class="text-sm">Esqueci a senha</a>
+                    </div>
                     <button class="btn gradient w-full py-3 text-base" type="submit">Entrar <x-icon name="arrow-right" /></button>
                 </form>
             </div>
 
             @if (app()->environment('local'))
-                <p class="muted mt-5 text-center">Demonstração local: <code>demo@equilibra.gov.test</code> (Prefeitura) ou <code>demo-camara@equilibra.gov.test</code> (Câmara), senha <code>password</code>.</p>
+                <p class="muted mt-5 text-center">Demonstração local (senha <code>password</code>): <code>superadmin@equilibra.gov.test</code> (plataforma), <code>demo@equilibra.gov.test</code> (Prefeitura) ou <code>demo-camara@equilibra.gov.test</code> (Câmara). Monções: <code>gestor.camara@moncoes.demo.test</code>, <code>analista.camara@…</code>, <code>leitor.camara@…</code>.</p>
             @endif
         </div>
     </main>

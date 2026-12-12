@@ -15,7 +15,7 @@
         @if ($report)
             <a class="btn" href="{{ route('contracts.report', ['contract' => $contract, 'format' => 'pdf']) }}"><x-icon name="file-down" /> Baixar relatório PDF</a>
         @endif
-        <form method="POST" action="{{ route('contracts.analyze', $contract) }}">@csrf<button class="btn secondary" type="submit"><x-icon name="refresh-cw" /> Refazer análise</button></form>
+        @can('analyze', $contract)<form method="POST" action="{{ route('contracts.analyze', $contract) }}">@csrf<button class="btn secondary" type="submit"><x-icon name="refresh-cw" /> Refazer análise</button></form>@endcan
     </div>
 </div>
 

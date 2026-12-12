@@ -14,6 +14,7 @@ use App\Models\ExtractedField;
 use App\Models\ExtractedFieldRevision;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Services\Platform\PlanUsage;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -48,6 +49,7 @@ final class ContractReview
     public function __construct(
         private readonly ContractAnalyzer $analyzer,
         private readonly ContractEnricher $enricher,
+        private readonly PlanUsage $plan,
     ) {}
 
     /**
@@ -108,6 +110,8 @@ final class ContractReview
     public function confirm(Contract $contract, User $user): Collection
     {
         $this->assertDraft($contract);
+        // Reviewing runs the analysis: the plan must have room for one more contract this year.
+        $this->plan->ensureCanAnalyze($contract);
 
         /** @var Collection<string, ExtractedField> $fields */
         $fields = $contract->extractedFields()->get()->keyBy('field');

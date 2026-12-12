@@ -24,6 +24,14 @@ class TenantResource extends JsonResource
             'city' => $this->city,
             'ibge_city_code' => $this->ibge_city_code,
             'state' => $this->state->value,
+            'sphere' => $this->sphere?->value,
+            'sphere_label' => $this->sphere?->label(),
+            'plan' => $this->plan?->value,
+            'plan_label' => $this->plan?->label(),
+            'subscription_status' => $this->subscriptionStatus()->value,
+            'subscription_status_label' => $this->subscriptionStatus()->label(),
+            'subscription_ends_on' => $this->subscription_ends_on?->toDateString(),
+            'read_only' => $this->isReadOnly(),
         ];
     }
 }

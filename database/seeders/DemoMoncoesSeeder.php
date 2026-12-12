@@ -4,9 +4,13 @@ namespace Database\Seeders;
 
 use App\Enums\BrazilianState;
 use App\Enums\ContractCategory;
+use App\Enums\GovernmentSphere;
 use App\Enums\PublicBodySubtype;
+use App\Enums\SubscriptionPlan;
+use App\Enums\SubscriptionStatus;
 use App\Enums\TaxRegime;
 use App\Enums\TenantType;
+use App\Enums\UserRole;
 use App\Models\Contract;
 use App\Models\Supplier;
 use App\Models\Tenant;
@@ -44,38 +48,72 @@ class DemoMoncoesSeeder extends Seeder
 
     public function run(): void
     {
-        $this->call(TaxParameterSeeder::class);
+        $this->call([TaxParameterSeeder::class, PlatformAdminSeeder::class]);
 
-        $cityHall = $this->tenant(self::CITY_HALL_CNPJ, PublicBodySubtype::CityHall, 'Prefeitura Municipal de Monções', 'prefeitura@moncoes.demo.test');
+        // Prefeitura: plan of a municipality up to 10 thousand inhabitants, in trial until 31/12/2026
+        // (shows on the ADM dashboard among the subscriptions ending within 30 days).
+        $cityHall = $this->tenant(self::CITY_HALL_CNPJ, PublicBodySubtype::CityHall, 'Prefeitura Municipal de Monções', [
+            'plan' => SubscriptionPlan::UpTo10k, 'subscription_status' => SubscriptionStatus::Trial,
+            'subscription_starts_on' => '2026-12-01', 'subscription_ends_on' => '2026-12-31',
+        ], [
+            ['gestor.prefeitura@moncoes.demo.test', 'Gestor da Prefeitura (demonstração)', UserRole::Manager],
+            ['analista.prefeitura@moncoes.demo.test', 'Analista da Prefeitura (demonstração)', UserRole::Analyst],
+        ]);
         app(TenantContext::class)->runAs($cityHall, fn () => $this->cityHallContracts());
 
-        $council = $this->tenant(self::COUNCIL_CNPJ, PublicBodySubtype::CityCouncil, 'Câmara Municipal de Monções', 'camara@moncoes.demo.test');
+        // Câmara: council plan, 4 users (3 taken: one invitation left before the limit).
+        $council = $this->tenant(self::COUNCIL_CNPJ, PublicBodySubtype::CityCouncil, 'Câmara Municipal de Monções', [
+            'plan' => SubscriptionPlan::CityCouncil, 'subscription_status' => SubscriptionStatus::Active,
+            'subscription_starts_on' => '2026-12-01', 'subscription_ends_on' => '2027-11-30',
+        ], [
+            ['gestor.camara@moncoes.demo.test', 'Gestora da Câmara (demonstração)', UserRole::Manager],
+            ['analista.camara@moncoes.demo.test', 'Analista da Câmara (demonstração)', UserRole::Analyst],
+            ['leitor.camara@moncoes.demo.test', 'Leitor da Câmara (demonstração)', UserRole::Reader],
+        ]);
         app(TenantContext::class)->runAs($council, fn () => $this->councilContracts());
+
+        // Demo users of earlier versions (one user per body): kept for the history, but
+        // deactivated, so they neither sign in nor take a seat of the plan.
+        User::query()->whereIn('email', ['prefeitura@moncoes.demo.test', 'camara@moncoes.demo.test'])
+            ->whereNull('deactivated_at')->update(['deactivated_at' => now()]);
     }
 
-    private function tenant(string $cnpj, PublicBodySubtype $subtype, string $name, string $email): Tenant
+    /**
+     * @param  array<string, mixed>  $subscription
+     * @param  list<array{0: string, 1: string, 2: UserRole}>  $users  e-mail, name, profile (password "password")
+     */
+    private function tenant(string $cnpj, PublicBodySubtype $subtype, string $name, array $subscription, array $users): Tenant
     {
         $tenant = Tenant::updateOrCreate(['cnpj' => $cnpj], [
             'type' => TenantType::PublicBody,
             'subtype' => $subtype,
+            'sphere' => GovernmentSphere::Municipal,
             'legal_name' => $name,
             'city' => 'Monções',
             'ibge_city_code' => self::IBGE_CODE,
             'state' => BrazilianState::SP,
         ]);
 
-        $user = User::firstOrNew(['email' => $email]);
+        $plan = $subscription['plan'];
+        $tenant->forceFill([...$subscription, ...$plan->defaultLimits()])->save();
 
-        if ($user->exists && $user->tenant_id !== $tenant->id) {
-            throw new InvalidArgumentException("O e-mail {$email} já pertence a outro órgão.");
+        foreach ($users as [$email, $userName, $role]) {
+            $user = User::firstOrNew(['email' => $email]);
+
+            if ($user->exists && $user->tenant_id !== $tenant->id) {
+                throw new InvalidArgumentException("O e-mail {$email} já pertence a outro órgão.");
+            }
+
+            $user->forceFill([
+                'tenant_id' => $tenant->id,
+                'role' => $role,
+                'name' => $userName,
+                'password' => Hash::make('password'),
+                'email_verified_at' => now(),
+                'invitation_accepted_at' => $user->invitation_accepted_at ?? now(),
+                'deactivated_at' => null,
+            ])->save();
         }
-
-        $user->forceFill([
-            'tenant_id' => $tenant->id,
-            'name' => 'Usuário Demo Monções',
-            'password' => Hash::make('password'),
-            'email_verified_at' => now(),
-        ])->save();
 
         return $tenant;
     }

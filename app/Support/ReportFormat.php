@@ -18,6 +18,12 @@ final class ReportFormat
         return $signed && ! str_starts_with($formatted, '−') && bccomp($value, '0', 2) !== 0 ? '+'.$formatted : $formatted;
     }
 
+    /** Estimated AI cost: "US$ 1.234,56". */
+    public static function usd(?string $value): string
+    {
+        return $value === null ? '—' : str_replace('R$', 'US$', Format::money($value));
+    }
+
     public static function percent(?string $value, int $places = 4, bool $signed = false): string
     {
         if ($value === null) {

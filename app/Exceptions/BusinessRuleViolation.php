@@ -20,6 +20,16 @@ class BusinessRuleViolation extends RuntimeException
         parent::__construct($message);
     }
 
+    /**
+     * Field errors carried in the JSON body, as a form error bag (field => first message).
+     *
+     * @return array<string, string>
+     */
+    public function errors(): array
+    {
+        return array_map(fn ($messages) => is_array($messages) ? (string) reset($messages) : (string) $messages, $this->data['errors'] ?? []);
+    }
+
     public function render(): JsonResponse
     {
         return response()->json(['message' => $this->getMessage(), ...$this->data], $this->status);

@@ -46,7 +46,7 @@
                         </td>
                         <td class="num">{{ $cost !== null ? str_replace('.', ',', $cost) : '—' }}</td>
                         <td class="text-right">
-                            @if (in_array($document->extraction_status, [S::SkippedByTriage, S::Failed], true))
+                            @if (in_array($document->extraction_status, [S::SkippedByTriage, S::Failed], true) && auth()->user()->can('extract', $document))
                                 <form method="POST" action="{{ route('documents.extract', $document) }}">@csrf
                                     <button class="btn small secondary" type="submit"><x-icon name="refresh-cw" />{{ $document->extraction_status === S::Failed ? 'Tentar de novo' : 'Extrair mesmo assim' }}</button>
                                 </form>

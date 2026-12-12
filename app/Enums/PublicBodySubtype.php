@@ -14,6 +14,7 @@ enum PublicBodySubtype: string
     case Fund = 'fundo';
     case Consortium = 'consorcio';
     case PensionInstitute = 'instituto_previdencia';
+    case Other = 'outro';
 
     public function label(): string
     {
@@ -24,6 +25,7 @@ enum PublicBodySubtype: string
             self::Fund => 'Fundo',
             self::Consortium => 'Consórcio público',
             self::PensionInstitute => 'Instituto de previdência',
+            self::Other => 'Outro',
         };
     }
 }

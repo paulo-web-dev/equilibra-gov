@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -23,13 +24,14 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+        // Deactivated users and pending invitations do not sign in (same message: nothing is revealed).
+        if (! Auth::attemptWhen($credentials, fn (User $user) => $user->isActive(), $request->boolean('remember'))) {
             throw ValidationException::withMessages(['email' => 'E-mail ou senha incorretos.']);
         }
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route('dashboard'));
+        return redirect()->intended(Auth::user()->isSuperAdmin() ? route('admin.dashboard') : route('dashboard'));
     }
 
     public function destroy(Request $request): RedirectResponse

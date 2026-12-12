@@ -89,6 +89,9 @@ final class BrasilApiCompanyRegistry implements CompanyRegistry
             declaredTaxation: self::declaredTaxation($data['regime_tributario'] ?? []),
             consultedAt: now()->toIso8601String(),
             source: self::SOURCE,
+            city: self::text($data['municipio'] ?? null),
+            state: self::text($data['uf'] ?? null),
+            ibgeCityCode: isset($data['codigo_municipio_ibge']) && preg_match('/^\d{7}$/', (string) $data['codigo_municipio_ibge']) ? (string) $data['codigo_municipio_ibge'] : null,
         );
     }
 

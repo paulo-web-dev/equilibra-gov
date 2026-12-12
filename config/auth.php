@@ -99,6 +99,14 @@ return [
             'expire' => 60,
             'throttle' => 60,
         ],
+
+        // Invitations (new users set their own password): same table, longer validity.
+        'invitations' => [
+            'provider' => 'users',
+            'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
+            'expire' => (int) env('EQUILIBRA_INVITATION_EXPIRE_MINUTES', 10080), // 7 days
+            'throttle' => 0,
+        ],
     ],
 
     /*

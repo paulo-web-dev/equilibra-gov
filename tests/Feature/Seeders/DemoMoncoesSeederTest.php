@@ -2,13 +2,16 @@
 
 use App\Enums\ContractCategory;
 use App\Enums\ContractStatus;
+use App\Enums\SubscriptionPlan;
 use App\Enums\TaxRegime;
 use App\Models\Analysis;
 use App\Models\Contract;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Services\Reports\ContractReportBuilder;
 use App\Tenancy\TenantContext;
 use Database\Seeders\DemoMoncoesSeeder;
+use Database\Seeders\PlatformAdminSeeder;
 
 it('seeds the Prefeitura and the Câmara de Monções with three reviewed, analyzed contracts (idempotent)', function () {
     $this->seed(DemoMoncoesSeeder::class);
@@ -64,4 +67,32 @@ it('seeds the Prefeitura and the Câmara de Monções with three reviewed, analy
         // lucro presumido with 50% materials: above the break-even point, so a reduction
         ->and($recommendation($cityHall, 'DEMO-02/2025')['category'])->toBe('reduzir_de_oficio')
         ->and(Analysis::withoutGlobalScopes()->distinct()->count('run_uuid'))->toBe(3);
+});
+
+it('seeds the platform super admin and the Monções profiles, each signing in to its place', function () {
+    $this->seed(DemoMoncoesSeeder::class);
+    $this->seed(DemoMoncoesSeeder::class);
+
+    $council = Tenant::where('cnpj', '51345890000104')->sole();
+    $cityHall = Tenant::where('cnpj', '59854927000131')->sole();
+    $profiles = fn (Tenant $t) => $t->users()->orderBy('email')->get()->mapWithKeys(fn (User $u) => [$u->email => $u->role->value])->all();
+
+    expect($profiles($council))->toBe([
+        'analista.camara@moncoes.demo.test' => 'analista',
+        'gestor.camara@moncoes.demo.test' => 'gestor',
+        'leitor.camara@moncoes.demo.test' => 'leitor',
+    ])->and($profiles($cityHall))->toBe([
+        'analista.prefeitura@moncoes.demo.test' => 'analista',
+        'gestor.prefeitura@moncoes.demo.test' => 'gestor',
+    ])->and($council->plan)->toBe(SubscriptionPlan::CityCouncil)
+        ->and($council->max_users)->toBe(4)
+        ->and($cityHall->plan)->toBe(SubscriptionPlan::UpTo10k);
+
+    $admin = User::where('email', PlatformAdminSeeder::EMAIL)->sole();
+    expect($admin->isSuperAdmin())->toBeTrue()->and($admin->tenant_id)->toBeNull();
+
+    $this->post('/entrar', ['email' => PlatformAdminSeeder::EMAIL, 'password' => 'password'])->assertRedirect('/admin');
+    $this->post('/sair');
+    $this->post('/entrar', ['email' => 'leitor.camara@moncoes.demo.test', 'password' => 'password'])->assertRedirect('/');
+    $this->get('/')->assertOk()->assertSee('Câmara Municipal de Monções')->assertSee('Leitor');
 });

@@ -149,4 +149,24 @@ return [
         ],
     ],
 
+    /*
+    | Commercial plans: default limits copied to the client when the plan is
+    | chosen (the super admin may change them per client). null = no limit.
+    | Users = active + pending invitations; analyses = distinct contracts
+    | analyzed in the calendar year (re-running one already counted is free).
+    */
+    'plans' => [
+        'ate_10_mil' => ['max_users' => 5, 'max_analyses_per_year' => 30],
+        'de_10_a_50_mil' => ['max_users' => 10, 'max_analyses_per_year' => 80],
+        'acima_50_mil' => ['max_users' => 25, 'max_analyses_per_year' => 250],
+        'camara' => ['max_users' => 4, 'max_analyses_per_year' => 15],
+        'empresa' => ['max_users' => 5, 'max_analyses_per_year' => 50],
+        'personalizado' => ['max_users' => null, 'max_analyses_per_year' => null],
+    ],
+
+    // Platform admin: subscriptions ending within these days show on the ADM dashboard.
+    'platform' => [
+        'expiring_days' => 30,
+    ],
+
 ];

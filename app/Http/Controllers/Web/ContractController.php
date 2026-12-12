@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Exceptions\BusinessRuleViolation;
 use App\Http\Controllers\Controller;
 use App\Models\Contract;
 use App\Services\Contracts\ContractAnalyzer;
+use App\Services\Platform\PlanUsage;
 use App\Services\Reports\ContractReportBuilder;
 use App\Support\PdfRenderer;
 use Illuminate\Http\RedirectResponse;
@@ -52,10 +54,16 @@ class ContractController extends Controller
     }
 
     /** New run of the engine (e.g. after new tax parameters); earlier runs are kept. */
-    public function analyze(Request $request, Contract $contract, ContractAnalyzer $analyzer): RedirectResponse
+    public function analyze(Request $request, Contract $contract, ContractAnalyzer $analyzer, PlanUsage $plan): RedirectResponse
     {
         if ($contract->isDraft()) {
             return redirect()->route('contracts.review', $contract)->with('error', 'Confira o rascunho antes de analisar.');
+        }
+
+        try {
+            $plan->ensureCanAnalyze($contract);
+        } catch (BusinessRuleViolation $e) {
+            return back()->with('error', $e->getMessage());
         }
 
         $analyzer->run($contract->load('supplier'), $request->user());

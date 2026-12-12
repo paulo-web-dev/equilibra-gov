@@ -4,7 +4,10 @@ namespace Database\Seeders;
 
 use App\Enums\BrazilianState;
 use App\Enums\ContractCategory;
+use App\Enums\GovernmentSphere;
 use App\Enums\PublicBodySubtype;
+use App\Enums\SubscriptionPlan;
+use App\Enums\SubscriptionStatus;
 use App\Enums\TaxRegime;
 use App\Enums\TenantType;
 use App\Enums\UserRole;
@@ -36,16 +39,12 @@ class DatabaseSeeder extends Seeder
     /** Fictitious public bodies for local development (a city hall and a city council). */
     private function seedDemoTenant(): void
     {
-        $cityHall = $this->demoTenant('123456780001', PublicBodySubtype::CityHall, 'Prefeitura Municipal de Exemplo (demonstração)', 'demo@equilibra.gov.test');
+        // Platform super admin (no tenant): clients, plans, global parameters.
+        $this->call(PlatformAdminSeeder::class);
+        // The former "admin" lived in the demo city hall: replaced by the super admin above.
+        User::query()->where('email', 'admin@equilibra.gov.test')->whereNull('deactivated_at')->update(['deactivated_at' => now()]);
 
-        // Admin profile (edits the global parameters), in the demo city hall.
-        User::firstOrNew(['email' => 'admin@equilibra.gov.test'])->forceFill([
-            'tenant_id' => $cityHall->id,
-            'name' => 'Administrador Demo',
-            'password' => Hash::make('password'),
-            'role' => UserRole::Admin,
-            'email_verified_at' => now(),
-        ])->save();
+        $cityHall = $this->demoTenant('123456780001', PublicBodySubtype::CityHall, 'Prefeitura Municipal de Exemplo (demonstração)', 'demo@equilibra.gov.test');
         app(TenantContext::class)->runAs($cityHall, fn () => $this->seedDemoContracts());
 
         $council = $this->demoTenant('987654320001', PublicBodySubtype::CityCouncil, 'Câmara Municipal de Exemplo (demonstração)', 'demo-camara@equilibra.gov.test');
@@ -56,15 +55,19 @@ class DatabaseSeeder extends Seeder
     {
         $tenant = Tenant::updateOrCreate(
             ['cnpj' => $base.Cnpj::checkDigits($base)],
-            ['type' => TenantType::PublicBody, 'subtype' => $subtype, 'legal_name' => $name, 'city' => 'Exemplo', 'state' => BrazilianState::SP],
+            ['type' => TenantType::PublicBody, 'subtype' => $subtype, 'sphere' => GovernmentSphere::Municipal, 'legal_name' => $name, 'city' => 'Exemplo', 'state' => BrazilianState::SP],
         );
+        // Demo: no limits, active (the plan screens are exercised by the Monções demo).
+        $tenant->forceFill(['plan' => SubscriptionPlan::Custom, 'max_users' => null, 'max_analyses_per_year' => null, 'subscription_status' => SubscriptionStatus::Active])->save();
 
         $user = User::firstOrNew(['email' => $email]);
         $user->forceFill([
             'tenant_id' => $tenant->id,
+            'role' => UserRole::Manager,
             'name' => 'Usuário Demo',
             'password' => Hash::make('password'),
             'email_verified_at' => now(),
+            'invitation_accepted_at' => $user->invitation_accepted_at ?? now(),
         ])->save();
 
         return $tenant;

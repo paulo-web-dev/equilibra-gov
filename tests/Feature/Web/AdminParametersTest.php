@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\UserRole;
 use App\Models\Analysis;
 use App\Models\Contract;
 use App\Models\MunicipalParameter;
@@ -9,15 +8,17 @@ use App\Models\Supplier;
 use App\Models\TaxParameter;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Notifications\UserInvitation;
 use App\Services\Admin\AffectedAnalyses;
 use App\Services\Contracts\ContractAnalyzer;
 use App\Tenancy\TenantContext;
 use Database\Seeders\TaxParameterSeeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 
 /*
 | Admin screens of the global parameters (parametros_tributarios and
-| parametros_municipais): admin profile only, every change in the history.
+| parametros_municipais): super admin only (platform, no tenant), every change in the history.
 */
 
 beforeEach(function () {
@@ -27,9 +28,8 @@ beforeEach(function () {
         ['ibge_code' => '3550308', 'name' => 'São Paulo', 'state' => 'SP', 'search_name' => 'sao paulo'],
     ]);
     $tenant = Tenant::factory()->create();
-    $this->admin = User::factory()->for($tenant)->create(['name' => 'Ana Admin']);
-    $this->admin->forceFill(['role' => UserRole::Admin])->save();
-    $this->user = User::factory()->for($tenant)->create();
+    $this->admin = User::factory()->superAdmin()->create(['name' => 'Ana Admin']);
+    $this->user = User::factory()->manager()->for($tenant)->create();
     $this->senado = TaxParameter::query()->where('scenario', 'principal')->orderBy('valid_from')->firstOrFail();
 });
 
@@ -59,7 +59,7 @@ it('is closed to the common profile (403) and to guests', function () {
     $this->put("/admin/parametros-tributarios/{$this->senado->id}", taxPayload($this->senado, ['cbs_rate' => '20']))->assertForbidden();
     expect($this->senado->refresh()->cbs_rate)->toBe('10.4000');
 
-    $this->get('/')->assertOk()->assertDontSee('Administração')->assertDontSee(route('admin.tax.index'), false);
+    $this->get('/')->assertOk()->assertDontSee('Parâmetros tributários')->assertDontSee(route('admin.tax.index'), false);
 
     auth()->logout();
     $this->get('/admin/parametros-tributarios')->assertRedirect('/entrar');
@@ -67,7 +67,9 @@ it('is closed to the common profile (403) and to guests', function () {
 
 it('edits a tax parameter and records who, when and the previous value', function () {
     $this->actingAs($this->admin, 'web');
-    $this->get('/')->assertSee('Administração')->assertSee(route('admin.tax.index'), false);
+    // The super admin has no tenant: the home is the ADM module.
+    $this->get('/')->assertRedirect(route('admin.dashboard'));
+    $this->get('/admin')->assertOk()->assertSee(route('admin.tax.index'), false);
     $this->get('/admin/parametros-tributarios')->assertOk()->assertSee('Parâmetros tributários')->assertSee('10,40%');
 
     $this->put("/admin/parametros-tributarios/{$this->senado->id}", taxPayload($this->senado, ['cbs_rate' => '10,5', 'normative_status' => 'vigente']))
@@ -148,14 +150,28 @@ it('creates and edits the ISS rule of a municipality from the IBGE list', functi
         ->assertSessionHasErrors(['ibge_city_code' => 'Código IBGE não encontrado na lista de municípios.']);
 });
 
-it('grants and removes the admin profile from the terminal', function () {
-    $this->artisan('equilibra:admin', ['email' => $this->user->email])->assertSuccessful();
-    expect($this->user->refresh()->isAdmin())->toBeTrue();
+it('creates, deactivates and reactivates the super admin from the terminal', function () {
+    Notification::fake();
 
-    $this->artisan('equilibra:admin', ['email' => $this->user->email, '--remover' => true])->assertSuccessful();
-    expect($this->user->refresh()->isAdmin())->toBeFalse();
+    $this->artisan('equilibra:admin', ['email' => 'nova@plataforma.test', '--nome' => 'Nova Admin'])
+        ->expectsOutputToContain('Link para definir a senha')->assertSuccessful();
+    $created = User::query()->where('email', 'nova@plataforma.test')->firstOrFail();
+    expect($created->isSuperAdmin())->toBeTrue()
+        ->and($created->tenant_id)->toBeNull()
+        ->and($created->isPendingInvitation())->toBeTrue();
+    Notification::assertSentTo($created, UserInvitation::class);
 
-    $this->artisan('equilibra:admin', ['email' => 'ninguem@teste.test'])->assertFailed();
+    $this->artisan('equilibra:admin', ['email' => 'nova@plataforma.test', '--remover' => true])->assertSuccessful();
+    expect($created->refresh()->isDeactivated())->toBeTrue();
+    $this->artisan('equilibra:admin', ['email' => 'nova@plataforma.test'])->assertSuccessful();
+    expect($created->refresh()->isDeactivated())->toBeFalse();
+
+    // A client's e-mail never becomes the platform's; the last active super admin stays.
+    $this->artisan('equilibra:admin', ['email' => $this->user->email])->assertFailed();
+    expect($this->user->refresh()->isSuperAdmin())->toBeFalse();
+    $this->artisan('equilibra:admin', ['email' => 'ninguem@teste.test', '--remover' => true])->assertFailed();
+    $created->forceFill(['deactivated_at' => now()])->save();
+    $this->artisan('equilibra:admin', ['email' => $this->admin->email, '--remover' => true])->assertFailed();
 });
 
 describe('redo the affected analyses', function () {

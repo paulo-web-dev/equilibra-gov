@@ -39,7 +39,7 @@ it('requires a subtype for public bodies', function () {
 
 it('forbids a subtype for companies', function () {
     Tenant::factory()->company()->create(['subtype' => PublicBodySubtype::Fund]);
-})->throws(InvalidArgumentException::class, 'não possui subtipo');
+})->throws(InvalidArgumentException::class, 'não possui tipo nem esfera');
 
 it('links users to their tenant', function () {
     $tenant = Tenant::factory()->create();

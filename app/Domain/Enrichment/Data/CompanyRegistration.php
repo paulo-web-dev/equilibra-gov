@@ -27,6 +27,10 @@ final readonly class CompanyRegistration
         public string $consultedAt,
         /** Human-readable source, e.g. "Receita Federal via BrasilAPI". */
         public string $source,
+        /** Address of the head office, as registered (city in the registry's own spelling). */
+        public ?string $city = null,
+        public ?string $state = null,
+        public ?string $ibgeCityCode = null,
     ) {}
 
     public function consultedOn(): string
@@ -52,6 +56,9 @@ final readonly class CompanyRegistration
             'declared_taxation' => $this->declaredTaxation,
             'consulted_at' => $this->consultedAt,
             'source' => $this->source,
+            'city' => $this->city,
+            'state' => $this->state,
+            'ibge_city_code' => $this->ibgeCityCode,
         ];
     }
 
@@ -72,6 +79,10 @@ final readonly class CompanyRegistration
             declaredTaxation: $data['declared_taxation'],
             consultedAt: $data['consulted_at'],
             source: $data['source'],
+            // Cached before the address was kept: not informed.
+            city: $data['city'] ?? null,
+            state: $data['state'] ?? null,
+            ibgeCityCode: $data['ibge_city_code'] ?? null,
         );
     }
 }

@@ -15,13 +15,18 @@
         <h1>Conferência do rascunho #{{ $contract->id }}</h1>
         <p class="muted">Confira cada campo com o trecho e a página do documento. Corrija o que estiver errado; o valor original da IA e cada alteração ficam registrados. Ao marcar como conferido, a análise roda na hora.</p>
     </div>
+    @can('review', $contract)
     <div class="actions">
         <a class="btn secondary" href="{{ route('documents.create', ['contrato' => $contract->id]) }}"><x-icon name="upload" /> Juntar documento</a>
         <form method="POST" action="{{ route('contracts.enrich', $contract) }}">@csrf<input type="hidden" name="fresh" value="1">
             <button class="btn secondary" type="submit" title="Consulta de novo a Receita Federal (CNPJ, Simples/MEI) e o código IBGE"><x-icon name="refresh-cw" /> Refazer consultas (Receita/IBGE)</button>
         </form>
     </div>
+    @endcan
 </div>
+@cannot('review', $contract)
+    <div class="alert warn" role="status" data-testid="conferencia-somente-leitura"><x-icon name="lock" /><div>{{ Gate::inspect('review', $contract)->message() }} A conferência abaixo fica só para leitura.</div></div>
+@endcannot
 
 @if ($extracting)
     <livewire:extraction-watcher :contract-id="$contract->id" />
@@ -91,6 +96,7 @@
         <div class="inline">
             <strong class="text-sm text-slate-900">{{ $fields->count() - $pending }} de {{ $fields->count() }} campos conferidos</strong>
             <div class="progress-track w-28" aria-hidden="true"><div class="progress-bar" style="width: {{ $fields->count() > 0 ? round(100 * ($fields->count() - $pending) / $fields->count()) : 0 }}%"></div></div>
+            @can('review', $contract)
             @if ($highPending > 0)
                 <form method="POST" action="{{ route('contracts.fields.confirm-high', $contract) }}">@csrf
                     <button class="btn small secondary" type="submit"><x-icon name="check" /> Confirmar os {{ $highPending }} de confiança alta</button>
@@ -99,6 +105,7 @@
             <form method="POST" action="{{ route('contracts.confirm', $contract) }}" class="ml-auto">@csrf
                 <button class="btn ok" type="submit" @disabled($pending > 0) title="{{ $pending > 0 ? 'Confira todos os campos antes' : 'Grava o contrato e roda a análise' }}"><x-icon name="circle-check" /> Marcar como conferido e analisar</button>
             </form>
+            @endcan
         </div>
     </div>
 
@@ -132,6 +139,7 @@
                     @if ($field->ai_value !== $field->value)<div class="muted">Valor lido pela IA: {{ FieldDisplay::value($definition, $field->ai_value) }}</div>@endif
                 </div>
 
+                @can('review', $contract)
                 <form method="POST" action="{{ route('contracts.fields.update', [$contract, $field->field]) }}">
                     @csrf
                     <div class="edit-row">
@@ -167,6 +175,7 @@
                         </div>
                     </div>
                 </form>
+                @endcan
 
                 @if ($field->revisions->isNotEmpty())
                     <ul class="history">
