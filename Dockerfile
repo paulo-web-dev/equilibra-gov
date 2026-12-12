@@ -27,6 +27,7 @@ RUN install-php-extensions bcmath intl zip pdo_mysql opcache pcntl gd exif \
 COPY docker/php.ini /usr/local/etc/php/conf.d/zz-equilibra.ini
 COPY docker/php-fpm.conf /usr/local/etc/php-fpm.d/zz-equilibra.conf
 COPY docker/nginx.conf /etc/nginx/conf.d/equilibra.conf
+# Standalone supervisord config (the entrypoint passes it with -c).
 COPY docker/supervisord.conf /etc/supervisor/conf.d/equilibra.conf
 COPY docker/entrypoint.sh /usr/local/bin/equilibra-entrypoint
 RUN chmod +x /usr/local/bin/equilibra-entrypoint

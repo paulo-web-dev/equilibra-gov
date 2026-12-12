@@ -56,6 +56,8 @@ Na fila, a extração vai pela Batch API (até 24 h). Para ver o resultado em mi
 
 ## Deploy com Docker (homologação/produção)
 
+Primeira instalação: `./deploy/install.sh` (gera o `.env` com segredos no próprio servidor, migra, carrega a demonstração e sobe). Passo a passo equivalente:
+
 ```bash
 cp .env.production.example .env        # preencha APP_KEY, senhas do banco, ANTHROPIC_API_KEY, EQUILIBRA_DEMO_PASSWORD
 docker compose -f compose.prod.yml build app

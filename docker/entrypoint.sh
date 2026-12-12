@@ -14,7 +14,7 @@ as_www() { setpriv --reuid=www-data --regid=www-data --init-groups "$@"; }
 case "$1" in
   serve)
     as_www php artisan optimize
-    exec /usr/bin/supervisord -n -c /etc/supervisor/supervisord.conf
+    exec /usr/bin/supervisord -n -c /etc/supervisor/conf.d/equilibra.conf
     ;;
   worker)
     as_www php artisan config:cache
