@@ -22,6 +22,14 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Behind a reverse proxy (production: Apache on the host → container on 127.0.0.1),
+        // trust its X-Forwarded-* headers for the client IP (login throttle, audit) and
+        // https URLs. TRUSTED_PROXIES: "*" or a comma-separated list; empty = no proxy.
+        $proxies = trim((string) env('TRUSTED_PROXIES', ''));
+        if ($proxies !== '') {
+            $middleware->trustProxies(at: $proxies === '*' ? '*' : array_map('trim', explode(',', $proxies)));
+        }
+
         // Web interface: guests go to the login page, signed-in users skip it.
         $middleware->redirectGuestsTo(fn () => route('login'));
         $middleware->redirectUsersTo(fn (Request $request) => $request->user()?->isSuperAdmin() ? route('admin.dashboard') : route('dashboard'));

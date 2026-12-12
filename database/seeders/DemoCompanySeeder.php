@@ -230,7 +230,7 @@ class DemoCompanySeeder extends Seeder
             'tenant_id' => $tenant->id,
             'role' => $role,
             'name' => $name,
-            'password' => Hash::make('password'),
+            'password' => Hash::make(DemoPassword::value()),
             'email_verified_at' => now(),
             'invitation_accepted_at' => $user->invitation_accepted_at ?? now(),
             'deactivated_at' => null,

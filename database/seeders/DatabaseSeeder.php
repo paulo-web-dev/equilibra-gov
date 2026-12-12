@@ -68,7 +68,7 @@ class DatabaseSeeder extends Seeder
             'tenant_id' => $tenant->id,
             'role' => UserRole::Manager,
             'name' => 'Usuário Demo',
-            'password' => Hash::make('password'),
+            'password' => Hash::make(DemoPassword::value()),
             'email_verified_at' => now(),
             'invitation_accepted_at' => $user->invitation_accepted_at ?? now(),
         ])->save();

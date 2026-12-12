@@ -31,7 +31,7 @@ Se um cálculo não consegue sustentar a carga efetiva por falta de dado, ele de
 ## Stack
 
 - **PHP 8.3** (plataforma travada em `composer.json` → `config.platform.php`), **Laravel 12**
-- **Banco**: SQLite em desenvolvimento e testes; MySQL 8+ ou PostgreSQL 15+ em produção. Nada de SQL específico de um driver sem fallback.
+- **Banco**: SQLite em desenvolvimento e testes; MySQL 8+ ou PostgreSQL 15+ em produção (a homologação usa MySQL 8.4). Nada de SQL específico de um driver sem fallback. O SQLite aceita o que o MySQL recusa: FK composta com `tenant_id` nunca usa `SET NULL` (o `tenant_id` é NOT NULL) e coluna `string(N)` de enum cabe o maior valor — ambos vigiados por `tests/Unit/MigrationPortabilityTest.php`. Mudança de schema relevante: rode a suíte também contra MySQL/MariaDB (`DB_CONNECTION=mysql DB_HOST=… DB_DATABASE=… vendor/bin/pest`; as variáveis de ambiente vencem o `phpunit.xml`).
 - **API**: Laravel Sanctum (tokens), rotas em `routes/api.php`, respostas via API Resources (`app/Http/Resources`)
 - **Testes**: Pest 3 (`tests/Feature` usa `RefreshDatabase`; `tests/Unit` é puro), incluindo testes de arquitetura (`tests/Unit/ArchTest.php`)
 - **Estilo**: Laravel Pint (`vendor/bin/pint`)
@@ -299,6 +299,15 @@ Cliente `empresa` (fornecedor do poder público). Reaproveita contratos, extraç
 - **Menu e "Como usar"** mudam pelo tipo: empresa vê "Meus contratos", "Pleitos e prazos" e "Minha empresa"; o guia da empresa é `web/help-company.blade.php`.
 - **Seed `DemoCompanySeeder`** (idempotente; chamado pelo `DatabaseSeeder` local): "Brilho Limpeza e Conservação Ltda. (demonstração)", CNPJ fictício 88.888.888/0001-91, lucro real, plano Pro, Receita em retrato fixo (sem chamada externa); DEMO-EMP-01/2024 (receita cumulativa, sem materiais: +2,4504%, pedido protocolado em 01/12/2026, nº DEMO-2026/004571), DEMO-EMP-02/2024 (caso de referência: −3,5216%), DEMO-EMP-03/2025 (executado por outra empresa fictícia, "Verde Vivo Conservação de Áreas Ltda.", do Simples Nacional e **sem empregado**: "faltam dados" — composição do DAS — e jornada que não se aplica; substituiu o executor MEI da versão anterior, apagado pelo seeder, porque o titular de MEI não pode ser sócio de outra empresa). Usuários `gestor@brilho.demo.test` e `analista@brilho.demo.test`, senha `password`.
 - **Testes**: `tests/Feature/Business` (isolamento empresa × órgão na web e na API, 404 do outro módulo, painel e veredito, pleitos com DOCX/PDF, situação, prazos, permissões por perfil, "Minha empresa", limite de contratos, ADM, menu e guia; auxiliares `businessIncreaseContract()` e `businessReductionContract()` em `tests/Pest.php`), `tests/Unit/Domain/BusinessModuleTest.php`, `tests/Feature/Seeders/DemoCompanySeederTest.php`.
+
+## Deploy (homologação em servidor compartilhado)
+
+Docker, sem Node no servidor (assets commitados). Arquivos versionados: `Dockerfile` (PHP 8.4-FPM + Nginx por supervisord; extensões bcmath, intl, zip, pdo_mysql, opcache, pcntl, gd, exif; `docker/php.ini` com upload 64M/post 70M, memória 512M), `docker/` (nginx interno na 8080, pool FPM com `clear_env = no`, entrypoint com os papéis `serve`, `worker` — `queue:work --timeout=930` — e `scheduler`; qualquer outro comando roda como `www-data`), `compose.prod.yml` (`app` publicado **só em 127.0.0.1:${APP_PORT:-8090}**, `worker`, `scheduler`, `db` MySQL 8.4; volumes `storage` e `db`), `.env.production.example`, `deploy/deploy.sh` (pull, build, migrate, up, `queue:restart`, health em `/up`), `deploy/backup.sh` (mysqldump + `storage/app`, retenção de 14 dias em `~/backups/equilibragov`) e `deploy/apache/equilibragov.com.br.conf` (proxy reverso do Apache do host, `X-Forwarded-Proto/Port`, `LimitRequestBody` 70 MB).
+
+- **Proxy**: `TRUSTED_PROXIES=*` (seguro porque a porta só escuta em 127.0.0.1) liga `trustProxies` no `bootstrap/app.php`: IP real no throttle e na auditoria, URLs https.
+- **Fila**: `DB_QUEUE_RETRY_AFTER=960` em produção — os jobs de extração duram até 900 s; com o padrão de 90 s, outro worker pegaria o job em andamento.
+- **Seeders de demonstração** (`DemoMoncoesSeeder`, `DemoCompanySeeder`, `PlatformAdminSeeder`): senha em `EQUILIBRA_DEMO_PASSWORD` (`config('equilibra.demo.password')`, `Database\Seeders\DemoPassword`); fora de `local`/`testing` recusam `password` ou menos de 12 caracteres.
+- `SESSION_SECURE_COOKIE=true` depois do HTTPS (certbot).
 
 ## Roadmap
 

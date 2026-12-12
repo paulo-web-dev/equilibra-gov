@@ -1,0 +1,70 @@
+# Equilibra.gov — production stack (homologation/production on a shared host).
+# Only the web container publishes a port, and only on 127.0.0.1: the public
+# entry is the host's Apache (reverse proxy with HTTPS). Variables come from
+# .env next to this file (see .env.production.example), never from git.
+#
+#   docker compose -f compose.prod.yml up -d --build
+#   ./deploy/deploy.sh            (later deploys)
+
+name: equilibragov
+
+x-app: &app
+  image: equilibragov-app:latest
+  env_file: .env
+  restart: unless-stopped
+  volumes:
+    - storage:/var/www/html/storage
+  depends_on:
+    db:
+      condition: service_healthy
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  app:
+    <<: *app
+    build: .
+    command: ["serve"]
+    ports:
+      - "127.0.0.1:${APP_PORT:-8090}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/up"]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+
+  worker:
+    <<: *app
+    command: ["worker"]
+    stop_grace_period: 60s
+
+  scheduler:
+    <<: *app
+    command: ["scheduler"]
+
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE}
+      MYSQL_USER: ${DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  storage:
+  db:

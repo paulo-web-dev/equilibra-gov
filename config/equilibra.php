@@ -191,4 +191,13 @@ return [
         'expiring_days' => 30,
     ],
 
+    /*
+    | Demo seeders (DemoMoncoesSeeder, DemoCompanySeeder, PlatformAdminSeeder):
+    | password of every demo user. Outside "local"/"testing" the default is
+    | refused, so a public server never gets the well-known "password".
+    */
+    'demo' => [
+        'password' => env('EQUILIBRA_DEMO_PASSWORD', 'password'),
+    ],
+
 ];

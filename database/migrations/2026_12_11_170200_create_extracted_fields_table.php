@@ -36,9 +36,11 @@ return new class extends Migration
             $table->foreign(['tenant_id', 'contract_id'])
                 ->references(['tenant_id', 'id'])->on('contracts')
                 ->cascadeOnDelete();
+            // Composite key with tenant_id (NOT NULL): SET NULL is impossible in MySQL/MariaDB
+            // (and would null tenant_id in PostgreSQL). Documents are never deleted.
             $table->foreign(['tenant_id', 'contract_document_id'])
                 ->references(['tenant_id', 'id'])->on('contract_documents')
-                ->nullOnDelete();
+                ->restrictOnDelete();
 
             $table->unique(['tenant_id', 'contract_id', 'field']);
             $table->unique(['tenant_id', 'id']);

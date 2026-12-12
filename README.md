@@ -54,6 +54,22 @@ Demonstração com Monções-SP: `php artisan db:seed --class=DemoMoncoesSeeder`
 
 Na fila, a extração vai pela Batch API (até 24 h). Para ver o resultado em minutos ao testar pela interface, use `EQUILIBRA_EXTRACTION_BATCH=false` no `.env`. Produção não precisa de Node: o CSS compilado, as fontes, os ícones e as bibliotecas (Chart.js, Driver.js, PDF.js) estão no repositório. Para mexer no visual: `npm install`, `npm run build` (copia os arquivos de `node_modules` e compila o CSS) ou `npm run watch:css` (o `composer dev` já roda). Guia de design em `docs/design.md`.
 
+## Deploy com Docker (homologação/produção)
+
+```bash
+cp .env.production.example .env        # preencha APP_KEY, senhas do banco, ANTHROPIC_API_KEY, EQUILIBRA_DEMO_PASSWORD
+docker compose -f compose.prod.yml build app
+docker compose -f compose.prod.yml run --rm --no-deps app php artisan key:generate --show   # cole em APP_KEY
+docker compose -f compose.prod.yml up -d db
+docker compose -f compose.prod.yml run --rm app php artisan migrate --force --seed
+docker compose -f compose.prod.yml run --rm app php artisan db:seed --force --class=DemoMoncoesSeeder   # opcional
+docker compose -f compose.prod.yml run --rm app php artisan db:seed --force --class=DemoCompanySeeder   # opcional
+docker compose -f compose.prod.yml up -d
+./deploy/deploy.sh                      # próximos deploys
+```
+
+A aplicação escuta só em `127.0.0.1:8090` (`APP_PORT`); o acesso público é pelo Apache do host (`deploy/apache/equilibragov.com.br.conf`) com HTTPS via certbot. Backup diário: `deploy/backup.sh` no crontab do usuário.
+
 ## API
 
 Todas as rotas ficam sob `/api` e respondem JSON. Exceto a emissão de token, exigem `Authorization: Bearer <token>` e enxergam apenas os dados do tenant do usuário (registro de outro tenant → `404`).
